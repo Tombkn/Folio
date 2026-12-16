@@ -24,7 +24,7 @@ async function dispatch(el){
     case 'auto':case 'manual':
       pageMode=a;for(const e of document.querySelectorAll('.live .switch button'))e.setAttribute('aria-pressed',String(e===el));break;
     case 'camhelp':
-      sheet('Kamera','<p>Lege das Buch auf einen dunklen Untergrund. Halte das iPhone waagerecht darüber. Zeige alle Ecken und vermeide Schatten am Falz.</p><p>„Auto“ wartet auf ein ruhiges, scharfes Bild. Blättere erst nach der Bestätigung um. Bleibt die Erkennung aus, kannst du jederzeit selbst auslösen.</p><p>Unten links wechselst du zwischen Einzel- und Doppelseiten. Die Systemkamera kann bei kleiner Schrift eine höhere Auflösung liefern.</p><div class="actions">'+btn('close','Weiter scannen','camera','primary')+btn('systemcam','Systemkamera öffnen','camera','secondary')+'</div>');break;
+      sheet('Kamera','<p>Lege das Buch auf einen dunklen Untergrund. Halte das iPhone waagerecht darüber. Zeige alle Ecken und vermeide Schatten am Falz.</p><p>„Auto“ prüft die Schärfe und vergleicht den Inhalt mit dem letzten Foto. Warte auf „Bitte umblättern“. Für sehr ähnliche Seiten kannst du „Manuell“ wählen und selbst auslösen.</p><p>Unten links wechselst du zwischen Einzel- und Doppelseiten. Die Systemkamera kann bei kleiner Schrift eine höhere Auflösung liefern.</p><div class="actions">'+btn('close','Weiter scannen','camera','primary')+btn('systemcam','Systemkamera öffnen','camera','secondary')+'</div>');break;
     case 'example':await importPhotos([1],true);break;
     case 'openPage':case 'pageCrop':case 'pageOptions':{
       const n=Number(el.dataset.index??el.closest('[data-page]')?.dataset.page);

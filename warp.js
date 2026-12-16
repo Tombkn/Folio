@@ -9,7 +9,7 @@
   // The straight part is an exact quadrilateral homography. Each handle
   // adds a quadratic displacement perpendicular to its edge. Moving a handle
   // along a straight edge therefore cannot undo perspective correction.
-  function geometry(p, side) {
+  function geometry(p, side, fallback=side) {
     // Map a full page onto the same projective surface as one book half.
     // The top/bottom midpoints describe curvature, never a dividing line.
     if(side==='single')p=[p[0],p[2],p[4],null,null,p[5],p[7],p[9],null,null,p[10],p[12]];
@@ -31,7 +31,8 @@
     // Keep the entire half visible instead of sampling through a pole.
     let weight = 1;
     if (!(det < -1e-6 && g > -0.94 && h > -0.94 && k > 0.06 && k < 18)) {
-      a = [j/4,0]; b = [side==='single'?1:j/4+0.5,0]; c = [j/4,1]; d = [side==='single'?1:j/4+0.5,1];
+      const x0=fallback==='right'?.5:0,x1=fallback==='left'?.5:1;
+      a = [x0,0]; b = [x1,0]; c = [x0,1]; d = [x1,1];
       g = h = 0; k = 1; weight = 0;
     }
     function normal(A,B,index,startWeight,endWeight) {
@@ -166,11 +167,37 @@
     }
   }
 
-  globalThis.warpPage = function warpPage(source,points,side,mode='color',maxEdge=2400) {
+  // Limited luminance sharpening in the document filters. Use original
+  // neighbours from a rolling row buffer, so there is no directional smear.
+  function sharpenInk(out,w,h){
+    if(w<6||h<6||Math.max(w,h)<460)return;
+    const r=Math.max(1,Math.round(Math.max(w,h)/1450));
+    const span=2*r+1,rows=new Uint8Array(span*w);
+    for(let y=0;y<h;y++){
+      const row=(y%span)*w;
+      for(let x=0,i=y*w*4;x<w;x++,i+=4)
+        rows[row+x]=(77*out[i]+150*out[i+1]+29*out[i+2]+128)>>8;
+      if(y<r*2)continue;
+      const top=((y-2*r)%span)*w,mid=((y-r)%span)*w;
+      for(let x=r,i=((y-r)*w+r)*4;x<w-r;x++,i+=4){
+        const v=rows[mid+x];
+        if(v<12||v>246)continue;
+        // Do not increase colour fringing in illustrations or fine noise
+        // in near-uniform paper. Never move an edge or reconstruct a glyph.
+        if(Math.max(out[i],out[i+1],out[i+2])-Math.min(out[i],out[i+1],out[i+2])>52)continue;
+        const delta=v-(rows[mid+x-r]+rows[mid+x+r]+rows[top+x]+rows[row+x])*.25;
+        if(Math.abs(delta)<5)continue;
+        const gain=clip(delta*.44,-20,12);
+        out[i]+=gain;out[i+1]+=gain;out[i+2]+=gain
+      }
+    }
+  }
+
+  globalThis.warpPage = function warpPage(source,points,side,mode='color',maxEdge=2400,fallbackSide=side) {
     if (!source || !Number.isInteger(source.width) || !Number.isInteger(source.height) ||
         source.width<1 || source.height<1 || !source.data ||
         !(source.data.length>=source.width*source.height*4)) throw new TypeError('Ungültige Bilddaten.');
-    const {width:W,height:H,data:src} = source, geom = geometry(points,side);
+    const {width:W,height:H,data:src} = source, geom = geometry(points,side,fallbackSide);
     function arc(u,v,du,dv) {
       let len=0, p=geom.at(u,v);
       for (let i=1;i<=12;i++) {
@@ -202,7 +229,7 @@
         out[o+3]=255;
       }
     }
-    if (mode==='clean'||mode==='gray') paper(out,w,h,mode==='gray');
+    if (mode==='clean'||mode==='gray'){paper(out,w,h,mode==='gray');sharpenInk(out,w,h)}
     else if (mode==='bw') binary(out,w,h);
     return {width:w,height:h,data:out};
   };

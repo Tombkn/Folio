@@ -45,6 +45,7 @@ function changeLayout(one){
   if(!live){home(true);return}
   // Discard any result from a previous layout and require a new stable picture.
   live.epoch++;live.worker?.postMessage('reset');live.gate.reset();
+  if(live.lastScan?.single===one)lockPage(live,live.lastScan.signature,performance.now()-1200);
   live.resumeAt=performance.now()+450;
   $('#guide').width=1;
   $('#snap').style.setProperty('--progress','0%');

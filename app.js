@@ -29,8 +29,8 @@ function sheet(heading,body,wide=false){
 function help(){
   sheet('So scannst du ein Buch',
     '<p><strong>1. Seiten wählen</strong><br>Wähle „Einzelseite“ für ein Blatt oder „Doppelseite“ für zwei Seiten mit Falz. Lege das Buch auf eine dunkle Fläche. Halte das iPhone gerade darüber. Alle vier Ecken und etwas Tisch sollten sichtbar sein.</p>'+
-    '<p><strong>2. Seiten aufnehmen</strong><br>In „Auto“ löst Folio bei einem ruhigen, scharfen Bild aus. Warte auf die Bestätigung und blättere um. Du kannst auch direkt den weißen Auslöser drücken.</p>'+
-    '<p><strong>3. Zuschnitt prüfen</strong><br>Tippe auf „Fertig“ und dann auf „Aufnahme zuschneiden“. Du kannst zwischen Einzelseite und Doppelseite wechseln. Setze die Punkte auf die Ränder und bei Doppelseiten die mittlere Linie auf den Falz.</p>'+
+    '<p><strong>2. Seiten aufnehmen</strong><br>In „Auto“ löst Folio bei einem ruhigen, scharfen Bild aus. Warte auf „Bitte umblättern“. Folio vergleicht beide Seiten mit der letzten Aufnahme. Bei sehr ähnlichen Seiten hilft „Manuell“.</p>'+
+    '<p><strong>3. Zuschnitt prüfen</strong><br>Tippe auf „Fertig“ und dann auf „Aufnahme zuschneiden“. Du kannst zwischen Einzelseite und Doppelseite wechseln. Setze die Punkte auf die Ränder und bei Doppelseiten die mittlere Linie auf den Falz. „Klar“ und „Grau“ schärfen die Schrift leicht nach. Mit „Original“ bleibt sie unverändert.</p>'+
     '<p><strong>Einzelne Seite ändern</strong><br>Tippe auf ein Seitenbild. Drehe es, korrigiere den Zuschnitt, die Helligkeit oder die Größe. „Erneut aufnehmen“ ersetzt nur diese Seite. Mit „Neu anordnen“ wählst du ihren Platz im Buch. Die Kapitelmarke bleibt bei der Seite. Wische zum Blättern oder nutze die Pfeile. Folio speichert beim Blättern und beim Weiterscannen.</p>'+
     '<p><strong>4. Kapitel festlegen</strong><br>In der Kamera setzt „Kapitel“ einen Titel für das nächste Foto. In der Übersicht kannst du mit „Kapitelstart“ jede linke oder rechte Seite markieren. Unter „Kapitel“ kannst du die Namen und Startseiten ändern.</p>'+
     '<p><strong>5. PDF sichern</strong><br>Wähle unter „PDF erstellen“ das ganze Buch oder ein Kapitel aus. Die Kapitel erscheinen in der Lesezeichenliste kompatibler PDF-Reader.</p>'+
@@ -80,8 +80,8 @@ function miniatures(src,item){
   const small=scaled(src,1024),data=pixels(small);free(small);
   return (item.single?[0]:[0,1]).map(s=>{const c=imagePage(data,item,s,365),u=c.toDataURL('image/jpeg',.83);free(c);return u})
 }
-async function addSpread(src){
-  const {points,confidence}=detect(src),id=Date.now().toString(36)+Math.random().toString(36).slice(2);
+async function addSpread(src,found=detect(src)){
+  const {points,confidence}=found,id=Date.now().toString(36)+Math.random().toString(36).slice(2);
   const item={id,turn:0,points,confidence,mode:filter,single:singlePage,keep:[true,!singlePage],reversed:false};
   item.thumbs=miniatures(src,item);
   const blob=await jpeg(src,.966);

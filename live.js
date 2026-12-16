@@ -6,7 +6,7 @@ function stopStream(s){s?.getTracks().forEach(t=>t.stop())}
 function finishCamera(){
   if(!live)return;
   if(live.saving){live.leave=true;return}
-  clearTimeout(live.timer);live.worker?.terminate();
+  clearTimeout(live.timer);clearTimeout(live.shutterTimer);live.worker?.terminate();
   if(live.workerURL)URL.revokeObjectURL(live.workerURL);
   releaseNative(live);live.lamp?.close();
   stopStream(live.stream);
@@ -20,11 +20,47 @@ function hideCamera(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&live)hideCamera()});
 window.addEventListener('pagehide',hideCamera);
+// Preserve the requested resolution when enabling continuous focus.
+// A camera without a focus control keeps the system autofocus.
+async function textFocus(track){
+  try{
+    if(!track.getCapabilities?.().focusMode?.includes('continuous'))return;
+    if(track.getSettings?.().focusMode==='continuous')return;
+    const {advanced=[],...constraints}=track.getConstraints?.()||{};
+    await track.applyConstraints({...constraints,advanced:[...advanced,{focusMode:'continuous'}]})
+  }catch{}
+}
+function signatureOf(src,single,detection){
+  const c=scaled(src,960);
+  try{
+    const img=pixels(c);
+    return ScanGate.signature(img,detection||ScanGate.locate(img,single))
+  }finally{free(c)}
+}
+// This comparison only lives in memory. It also covers pressing the
+// shutter before the worker has sent its first stable result.
+function lockPage(l,signature,time,preview=false){
+  l.lastScan={signature,single:singlePage};
+  l.gate.captured(signature,time,preview);
+  l.worker?.postMessage({signature,time,preview})
+}
+async function lastScan(){
+  const item=draft[draft.length-1];
+  if(!item)return null;
+  let c;
+  try{
+    c=await decode(await sourceOf(item.id),960);
+    const frame=pixels(c);
+    return {single:!!item.single,signature:ScanGate.signature(frame,ScanGate.locate(frame,!!item.single))}
+  }catch{return null}finally{free(c)}
+}
 async function browserStart(l){
   if(!navigator.mediaDevices?.getUserMedia)throw new Error('Keine Live-Kamera');
   let s;
   try{
-    s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2880},frameRate:{ideal:24}},audio:false})
+    const video={facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2880},frameRate:{ideal:30}};
+    if(navigator.mediaDevices.getSupportedConstraints?.().focusMode)video.focusMode={ideal:'continuous'};
+    s=await navigator.mediaDevices.getUserMedia({video,audio:false})
   }catch(e){
     if(!['OverconstrainedError','TypeError'].includes(e.name))throw e;
     s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false})
@@ -34,9 +70,8 @@ async function browserStart(l){
   await l.video.play();if(live!==l)return;
   const track=s.getVideoTracks()[0];
   track.addEventListener('ended',()=>{if(live===l){finishCamera();toast('Die Kamera wurde beendet.')}});
-  try{
-    if(track.getCapabilities?.().focusMode?.includes('continuous'))await track.applyConstraints({advanced:[{focusMode:'continuous'}]})
-  }catch{}
+  await textFocus(track);
+  if(live!==l)return;
   l.lamp=new WebFlash(track);
   try{
     await l.lamp.init();
@@ -58,12 +93,15 @@ async function openCamera(){
     square('camhelp','help','Hilfe zur Kamera')+'</div><div class="viewer"><video muted playsinline autoplay></video><canvas id="guide"></canvas><div id="hint" role="status">Kamera starten …</div>'+btn('liveChapter','<span id="liveChapter">Kapitel</span>','bookmark','live-bookmark','aria-label="Kapitel für die nächste Aufnahme festlegen"')+'</div>'+
     '<div class="captures">'+btn('liveLayout',liveFormat(),'','','id="layoutToggle" title="Aufnahmeformat wechseln"')+
     btn('snap','','','','id="snap" disabled aria-label="Jetzt auslösen"')+btn('finish','Fertig<small id="counter">'+amount(count())+'</small>','','finish')+'</div></section>');
-  const l=live={video:$('video'),gate:new ScanGate(),saving:false,paused:false,epoch:0};
+  const l=live={video:$('video'),gate:new ScanGate(),saving:false,epoch:0,shutterUntil:0,resumeAt:0};
   showLiveChapter();
+  const previous=lastScan();
   try{
     const nativeReady=await nativeStart(l);
     if(live!==l)return;
     if(!nativeReady)await browserStart(l);
+    if(live!==l)return;
+    l.lastScan=await previous;
     if(live!==l)return;
     l.ready=true;showLight(l);$('#snap').disabled=false;
     if(window.Worker){
@@ -78,6 +116,7 @@ async function openCamera(){
         l.worker.onerror=e=>{e.preventDefault();l.worker?.terminate();l.worker=null;if(live===l)schedule(l)}
       }catch{l.worker=null}
     }
+    if(l.lastScan?.single===singlePage)lockPage(l,l.lastScan.signature,performance.now()-1200);
     schedule(l)
   }catch(e){
     if(live!==l)return;
@@ -93,7 +132,7 @@ function schedule(l,delay=70){
     try{
       if(l.native&&l.lastSample===l.lastPreview){schedule(l,45);return}
       const size=liveSize(l);
-      const c=scaled(l.native?l.preview:l.video,384),frame=pixels(c),time=performance.now();free(c);
+      const c=scaled(l.native?l.preview:l.video,960),frame=pixels(c),time=performance.now();free(c);
       if(l.native)l.lastSample=l.lastPreview;
       if(l.lamp){
         l.lamp.observe(frame,time);showLight(l);
@@ -101,7 +140,7 @@ function schedule(l,delay=70){
       }
       if(l.worker)l.worker.postMessage({frame,time,size,single:singlePage,epoch:l.epoch},[frame.data.buffer]);
       else{
-        const d=detectBook(frame,singlePage);
+        const d=ScanGate.locate(frame,singlePage);
         readMeter(l,{d,epoch:l.epoch,gate:l.gate.step(frame,d,time),size})
       }
     }catch{if(live===l){$('#hint').textContent='Bitte manuell auslösen';schedule(l,500)}}
@@ -122,16 +161,17 @@ function readMeter(l,{d,gate,size,epoch}){
   $('#hint').textContent=(auto&&darkFlash)?'Zu dunkel für Automatik · selbst auslösen':
     (auto&&!singlePage&&size[0]<size[1]&&!gate.ready&&gate.progress===0&&d.confidence<.60)?'iPhone quer halten':singlePage?hint.replace('Buch vor','Seite vor'):hint;
   $('#snap').style.setProperty('--progress',auto?gate.progress*100+'%':'0%');
-  if(auto&&gate.ready){takeLive().catch(failure);return}
+  if(auto&&gate.ready&&performance.now()>=l.shutterUntil){takeLive(true).catch(failure);return}
   schedule(l)
 }
-async function takeLive(){
+async function takeLive(automatic=false){
   const l=live;
-  if(!l||!canShoot(l)||modal.open)return;
+  if(!l||!canShoot(l)||modal.open||performance.now()<l.shutterUntil)return;
+  // Invalidate pending meter results before a manual OR automatic shot.
+  l.epoch++;clearTimeout(l.timer);
   l.saving=true;$('#layoutToggle').disabled=true;showLight(l);$('#snap').disabled=true;$('#hint').textContent='Aufnahme …';
   const viewer=$('.viewer');viewer.classList.add('shot');
-  l.worker?.postMessage('stop');l.gate.captured();
-  let src;
+  let src,locked=false;
   try{
     if(l.native)src=await nativePhoto(l);
     else{
@@ -139,8 +179,19 @@ async function takeLive(){
       if(kind==='flash'&&(!blob||lightKind(l)!=='flash'))toast('Fotoblitz nicht verfügbar. Prüfe die Belichtung.');
       src=blob?await decode(blob):scaled(l.video,3900)
     }
-    await nextFrame();await addSpread(src);
-    $('#counter').textContent=amount(count());$('#hint').textContent=l.flashFired?'Mit Blitz · Bitte umblättern':'Aufgenommen · Bitte umblättern';showLiveChapter();
+    await nextFrame();
+    const found=detect(src,singlePage),signature=signatureOf(src,singlePage,found);
+    // Compare the actual photo before changing the book or consuming a
+    // pending chapter. This also covers a restarted camera or worker.
+    const duplicate=(automatic||pageMode==='auto')&&l.lastScan?.single===singlePage&&
+      ScanGate.matches(l.lastScan.signature,signature);
+    if(!duplicate)await addSpread(src,found);
+    lockPage(l,duplicate?l.lastScan.signature:signature,performance.now(),automatic);locked=true;
+    if(duplicate&&!automatic)toast('Schon aufgenommen. Für ein weiteres Foto wechsle auf „Manuell“.');
+    $('#counter').textContent=amount(count());
+    $('#hint').textContent=duplicate?'Schon aufgenommen · Bitte umblättern':
+      (singlePage?'1 Seite erfasst':'2 Seiten getrennt')+' · Bitte umblättern';
+    showLiveChapter();
   }catch(e){
     l.worker?.postMessage('reset');l.gate.reset();
     if(!l.leave){
@@ -150,7 +201,15 @@ async function takeLive(){
     }
   }
   finally{
-    free(src);l.saving=false;$('#layoutToggle').disabled=false;showLight(l);viewer.classList.remove('shot');$('#snap').disabled=false;
-    if(l.leave)finishCamera();else schedule(l,420)
+    free(src);l.saving=false;$('#layoutToggle').disabled=false;showLight(l);viewer.classList.remove('shot');
+    if(l.leave)finishCamera();
+    else{
+      const pause=locked?(pageMode==='auto'?900:450):0;
+      l.shutterUntil=performance.now()+pause;
+      $('#snap').style.setProperty('--progress','0%');
+      l.shutterTimer=setTimeout(()=>{if(live===l&&!l.saving)$('#snap').disabled=false},pause);
+      l.resumeAt=performance.now()+Math.min(650,pause);
+      schedule(l,Math.min(650,pause))
+    }
   }
 }

@@ -28,7 +28,7 @@ function pageControl(tab){
   let body='';
   if(tab==='crop'){
     body='<div class="tools">'+btn('pgDetect','Erkennen','scan')+btn('pgResetCrop','Zurücksetzen','rotate')+
-      btn('pgFull','Ganzes Foto','crop')+'</div><p>Ziehe die Punkte auf den Rand dieser Seite.</p>'
+      btn('pgFull',b.sourceSide&&b.sourceSide!=='single'?'Ganze Hälfte':'Ganzes Foto','crop')+'</div><p>Ziehe die Punkte auf den Rand dieser Seite.</p>'
   }else if(tab==='filter'){
     body='<div class="filters">'+Object.entries(modes).map(([m,t])=>btn('pgColor',t,'','','data-mode="'+m+'" aria-pressed="'+(b.mode===m)+'"')).join('')+'</div>'
   }else{
@@ -100,7 +100,16 @@ function drawPageCrop(){
 }
 function pageCropPoints(action){
   const {src,p,replacement}=editor;
-  if(action==='pgFull')return flatPoints();
+  if(action==='pgFull'){
+    const points=flatPoints();
+    if(replacement||p.b.single)return points;
+    // Keep each side of the book on its own side of the binding.
+    for(const i of [2,7,11])points[i][0]=p.b.points[i][0];
+    for(const y of [0,5]){
+      points[y+1][0]=points[y+2][0]/2;points[y+3][0]=(1+points[y+2][0])/2
+    }
+    return sidePoints({points},p.j)
+  }
   if(action==='pgResetCrop')return replacement?replacement.points:sidePoints(p.b,p.j);
   const single=!!replacement||!!p.b.single;
   const found=detect(src,single);
@@ -134,7 +143,7 @@ document.addEventListener('keydown',ev=>{
   }
 });
 function pageSettingsForSave(e){
-  const s={...e.item};delete s.single;
+  const s={...e.item};delete s.single;delete s.sourceSide;
   const ref=e.replacement?e.replacement.points:sidePoints(e.p.b,e.p.j);
   if(singleHandles.every(i=>ref[i].every((v,k)=>Math.abs(s.points[i][k]-v)<1e-8)))delete s.points;
   if(s.mode===(e.replacement?e.replacement.mode:e.p.b.mode))delete s.mode;
