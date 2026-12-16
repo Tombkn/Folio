@@ -24,7 +24,7 @@ async function renderPDF(){
   const items=selection?all.slice(selection.start,selection.end):all;
   const bookmarks=items.flatMap((p,i)=>p.title?[{start:i,title:p.title}]:[]);
   const name=saveName($('#filename').value);
-  if(!selection){pdfName=name;persist()}
+  if(!selection){pdfName=name;persist(null,null,true)}
   closeSheet();
   const pages=[];
   let previous=null,data;

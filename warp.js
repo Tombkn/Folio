@@ -169,8 +169,9 @@
 
   // Limited luminance sharpening in the document filters. Use original
   // neighbours from a rolling row buffer, so there is no directional smear.
-  function sharpenInk(out,w,h){
-    if(w<6||h<6||Math.max(w,h)<460)return;
+  function sharpenInk(out,w,h,strength){
+    if(w<6||h<6)return;
+    const factor=strength/40;
     const r=Math.max(1,Math.round(Math.max(w,h)/1450));
     const span=2*r+1,rows=new Uint8Array(span*w);
     for(let y=0;y<h;y++){
@@ -187,13 +188,29 @@
         if(Math.max(out[i],out[i+1],out[i+2])-Math.min(out[i],out[i+1],out[i+2])>52)continue;
         const delta=v-(rows[mid+x-r]+rows[mid+x+r]+rows[top+x]+rows[row+x])*.25;
         if(Math.abs(delta)<5)continue;
-        const gain=clip(delta*.44,-20,12);
+        const gain=clip(delta*.44*factor,-Math.min(36,20*factor),Math.min(22,12*factor));
         out[i]+=gain;out[i+1]+=gain;out[i+2]+=gain
       }
     }
   }
 
-  globalThis.warpPage = function warpPage(source,points,side,mode='color',maxEdge=2400,fallbackSide=side) {
+  // Null means the filter's original setting. Explicit zero must remain zero.
+  globalThis.pageSharpness = function pageSharpness(mode,value){
+    return Number.isFinite(value)?clip(value,0,100):(mode==='clean'||mode==='gray'?40:0)
+  };
+  // Sliders work on a copy of the rectified, unsharpened image. This avoids
+  // warping again on each touch and prevents sharpening the previous preview.
+  globalThis.applyPageDetail = function applyPageDetail(raw,mode,value,copy=false){
+    const {width:w,height:h}=raw;
+    const strength=value==null&&Math.max(w,h)<460?0:pageSharpness(mode,value);
+    if(!strength&&mode!=='bw')return raw;
+    const data=copy?new Uint8ClampedArray(raw.data):raw.data;
+    if(strength)sharpenInk(data,w,h,strength);
+    if(mode==='bw')binary(data,w,h);
+    return {width:w,height:h,data}
+  };
+
+  globalThis.warpPage = function warpPage(source,points,side,mode='color',maxEdge=2400,fallbackSide=side,sharpness=null,deferDetail=false) {
     if (!source || !Number.isInteger(source.width) || !Number.isInteger(source.height) ||
         source.width<1 || source.height<1 || !source.data ||
         !(source.data.length>=source.width*source.height*4)) throw new TypeError('Ungültige Bilddaten.');
@@ -229,8 +246,8 @@
         out[o+3]=255;
       }
     }
-    if (mode==='clean'||mode==='gray'){paper(out,w,h,mode==='gray');sharpenInk(out,w,h)}
-    else if (mode==='bw') binary(out,w,h);
-    return {width:w,height:h,data:out};
+    if (mode==='clean'||mode==='gray')paper(out,w,h,mode==='gray');
+    const raw={width:w,height:h,data:out};
+    return deferDetail?raw:applyPageDetail(raw,mode,sharpness);
   };
 })();

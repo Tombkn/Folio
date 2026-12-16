@@ -17,27 +17,27 @@ function pageToolbar(){
   return '<div class="page-tools" role="group" aria-label="Seite bearbeiten">'+
     tool('pgCrop','Zuschneiden','crop')+tool('pgRotate','Drehen','rotate')+
     tool('pgLight','Helligkeit','sun')+tool('pgSize','Größe','resize')+
-    tool('pgRetake','Erneut aufnehmen','camera')+tool('pgFilter','Filter','filter')+
+    tool('pgRetake','Erneut aufnehmen','camera')+tool('pgFilter','Filter &amp; Schärfe','filter')+
     tool('pgMove','Neu anordnen','order',count()===1?'disabled':'')+
     tool('pgDelete','Löschen','trash')+'</div>'
 }
 function pageControl(tab){
   if(tab==='tools')return pageToolbar();
   const b=editor.item;
-  const title={crop:'Zuschneiden',light:'Helligkeit',size:'Größe',filter:'Filter'}[tab];
+  const title={crop:'Zuschneiden',light:'Helligkeit',size:'Größe',filter:'Filter &amp; Schärfe'}[tab];
   let body='';
   if(tab==='crop'){
     body='<div class="tools">'+btn('pgDetect','Erkennen','scan')+btn('pgResetCrop','Zurücksetzen','rotate')+
       btn('pgFull',b.sourceSide&&b.sourceSide!=='single'?'Ganze Hälfte':'Ganzes Foto','crop')+'</div><p>Ziehe die Punkte auf den Rand dieser Seite.</p>'
-  }else if(tab==='filter'){
-    body='<div class="filters">'+Object.entries(modes).map(([m,t])=>btn('pgColor',t,'','','data-mode="'+m+'" aria-pressed="'+(b.mode===m)+'"')).join('')+'</div>'
   }else{
-    const zoom=tab==='size',key=zoom?'zoom':'light',value=b[key];
+    const zoom=tab==='size',detail=tab==='filter';
+    const value=detail?pageSharpness(b.mode,b.sharpness):zoom?b.zoom:b.light;
+    if(detail)body='<div class="filters">'+Object.entries(modes).map(([m,t])=>btn('pgColor',t,'','','data-mode="'+m+'" aria-pressed="'+(b.mode===m)+'"')).join('')+'</div>';
     if(zoom)body='<div class="switch paper" role="group" aria-label="PDF-Format">'+
       [['fit','Passend'],['a4','A4'],['a5','A5']].map(([f,t])=>btn('pgFormat',t,'','','data-format="'+f+'" aria-pressed="'+(b.format===f)+'"')).join('')+'</div>';
-    body+='<div class="slider"><label for="adjustValue">'+(zoom?'Bildgröße':'Helligkeit')+'</label><output id="adjustNumber" for="adjustValue"></output>'+
-      '<input type="range" id="adjustValue" value="'+value+'" min="'+(zoom?50:-60)+'" max="'+(zoom?150:60)+'" step="1"></div>'+
-      '<div class="range-note"><small id="rangeNote"></small>'+btn('pgZero','Zurücksetzen','','tertiary')+'</div>'
+    body+='<div class="slider"><label for="adjustValue">'+(detail?'Schärfe':zoom?'Bildgröße':'Helligkeit')+'</label><output id="adjustNumber" for="adjustValue"></output>'+
+      '<input type="range" id="adjustValue" value="'+value+'" min="'+(detail?0:zoom?50:-60)+'" max="'+(detail?100:zoom?150:60)+'" step="1"></div>'+
+      '<div class="range-note"><small id="rangeNote"></small>'+btn('pgZero',detail?'Filterstandard':'Zurücksetzen','','tertiary')+'</div>'
   }
   return '<div class="page-panel"><div class="bar"><h2>'+title+'</h2>'+btn('pgTools','Zur Vorschau','check','tool')+'</div>'+body+'</div>'
 }
@@ -63,7 +63,7 @@ function pageView(tab='tools'){
     installSwipe($('.page-stage'));
     const range=$('#adjustValue');
     if(range)range.oninput=()=>{
-      e.item[tab==='size'?'zoom':'light']=Number(range.value);e.dirty=true;
+      e.item[tab==='filter'?'sharpness':tab==='size'?'zoom':'light']=Number(range.value);e.dirty=true;
       showRange();
       if(!e.painting){
         e.painting=true;
@@ -78,14 +78,24 @@ function pageView(tab='tools'){
 function showRange(){
   if(!$('#adjustValue'))return;
   const {item:b,raw,tab}=editor,zoom=tab==='size';
+  if(tab==='filter'){
+    $('#adjustNumber').textContent=pageSharpness(b.mode,b.sharpness)+' %';
+    $('#rangeNote').textContent='0 % ohne Nachschärfen';
+    return
+  }
   const mm=pageDimensions(raw.width,raw.height,b);
   $('#adjustNumber').textContent=zoom?b.zoom+' %':(b.light>0?'+':'')+b.light;
   $('#rangeNote').textContent=zoom?(mm.width+' × '+mm.height+' mm'+(b.zoom>100?' · Ränder können entfallen.':'')):'0 entspricht dem Ausgangsbild.'
 }
 function paintPreview(){
   const e=editor;
-  if(!e.raw)e.raw=tunedPage(pixels(e.src),e.item,1360);
-  paintPage(e.raw,e.item,1360,$('#pageCanvas'));showRange()
+  const detail=e.tab==='filter';
+  if(!e.raw||e.deferred!==detail){
+    e.raw=tunedPage(pixels(e.src),e.item,1360,detail);
+    e.deferred=detail
+  }
+  const preview=detail?applyPageDetail(e.raw,e.item.mode,e.item.sharpness,true):e.raw;
+  paintPage(preview,e.item,1360,$('#pageCanvas'));showRange()
 }
 function drawPageCrop(){
   const {src,item}=editor,r=item.rotation,c=$('#picture');
@@ -263,7 +273,7 @@ async function pageAction(a,el){
     case 'pgRotate':updatePage({rotation:(b.rotation+1)%4});break;
     case 'pgFormat':updatePage({format:el.dataset.format},'size');break;
     case 'pgColor':updatePage({mode:el.dataset.mode},'filter',true);break;
-    case 'pgZero':updatePage(e.tab==='size'?{zoom:100,format:'fit'}:{light:0},e.tab);break;
+    case 'pgZero':updatePage(e.tab==='filter'?{sharpness:null}:e.tab==='size'?{zoom:100,format:'fit'}:{light:0},e.tab);break;
     case 'pgDetect':case 'pgFull':case 'pgResetCrop':updatePage({points:pageCropPoints(a)},'crop',true);break;
     case 'pgReset':
       if(!e.dirty){updatePage({...defaultAdjustments,mode:e.p.b.mode,points:sidePoints(e.p.b,e.p.j)},'tools',true);break}

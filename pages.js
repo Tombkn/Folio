@@ -75,13 +75,13 @@ function turnPoints(points,n){
   }
   return p
 }
-const defaultAdjustments={rotation:0,light:0,zoom:100,format:'fit'};
+const defaultAdjustments={rotation:0,light:0,zoom:100,format:'fit',sharpness:null};
 function pageSettings(b,j){
   const settings=b.adjust?.[j]||{};
   return {...defaultAdjustments,mode:b.mode,...settings,points:settings.points||sidePoints(b,j),single:true,sourceSide:b.single?'single':j?'right':'left'}
 }
-function tunedPage(data,settings,edge){
-  return warpPage(data,settings.points,'single',settings.mode,edge,settings.sourceSide)
+function tunedPage(data,settings,edge,deferDetail=false){
+  return warpPage(data,settings.points,'single',settings.mode,edge,settings.sourceSide,settings.sharpness,deferDetail)
 }
 // Preview, miniature and export all use the same fitting and light pipeline.
 function pageDimensions(w,h,opts){

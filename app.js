@@ -30,8 +30,9 @@ function help(){
   sheet('So scannst du ein Buch',
     '<p><strong>1. Seiten wählen</strong><br>Wähle „Einzelseite“ für ein Blatt oder „Doppelseite“ für zwei Seiten mit Falz. Lege das Buch auf eine dunkle Fläche. Halte das iPhone gerade darüber. Alle vier Ecken und etwas Tisch sollten sichtbar sein.</p>'+
     '<p><strong>2. Seiten aufnehmen</strong><br>In „Auto“ löst Folio bei einem ruhigen, scharfen Bild aus. Warte auf „Bitte umblättern“. Folio vergleicht beide Seiten mit der letzten Aufnahme. Bei sehr ähnlichen Seiten hilft „Manuell“.</p>'+
-    '<p><strong>3. Zuschnitt prüfen</strong><br>Tippe auf „Fertig“ und dann auf „Aufnahme zuschneiden“. Du kannst zwischen Einzelseite und Doppelseite wechseln. Setze die Punkte auf die Ränder und bei Doppelseiten die mittlere Linie auf den Falz. „Klar“ und „Grau“ schärfen die Schrift leicht nach. Mit „Original“ bleibt sie unverändert.</p>'+
+    '<p><strong>3. Zuschnitt prüfen</strong><br>Tippe auf „Fertig“ und dann auf „Aufnahme zuschneiden“. Du kannst zwischen Einzelseite und Doppelseite wechseln. Setze die Punkte auf die Ränder und bei Doppelseiten die mittlere Linie auf den Falz. „Klar“ und „Grau“ schärfen die Schrift standardmäßig leicht nach. Mit 0 % Schärfe schaltest du das Nachschärfen aus.</p>'+
     '<p><strong>Einzelne Seite ändern</strong><br>Tippe auf ein Seitenbild. Drehe es, korrigiere den Zuschnitt, die Helligkeit oder die Größe. „Erneut aufnehmen“ ersetzt nur diese Seite. Mit „Neu anordnen“ wählst du ihren Platz im Buch. Die Kapitelmarke bleibt bei der Seite. Wische zum Blättern oder nutze die Pfeile. Folio speichert beim Blättern und beim Weiterscannen.</p>'+
+    '<p><strong>Gespeicherte Scans verbessern</strong><br>Öffne dein Buch und tippe auf „Scans verbessern“. Hier kannst du doppelte Aufnahmen vergleichen, Text schärfen oder Fotos neu in linke und rechte Seiten trennen. Ausgeblendete Aufnahmen bleiben auf diesem Gerät und erscheinen nicht in der PDF. Für eine einzelne Seite tippe auf das Seitenbild und dann auf „Filter &amp; Schärfe“.</p>'+
     '<p><strong>4. Kapitel festlegen</strong><br>In der Kamera setzt „Kapitel“ einen Titel für das nächste Foto. In der Übersicht kannst du mit „Kapitelstart“ jede linke oder rechte Seite markieren. Unter „Kapitel“ kannst du die Namen und Startseiten ändern.</p>'+
     '<p><strong>5. PDF sichern</strong><br>Wähle unter „PDF erstellen“ das ganze Buch oder ein Kapitel aus. Die Kapitel erscheinen in der Lesezeichenliste kompatibler PDF-Reader.</p>'+
     (appNative?'<p><strong>Google Drive</strong><br>Richte die Drive-App ein. Öffne in der App „Dateien“ den Bereich „Durchsuchen“, dann „…“ und „Bearbeiten“. Aktiviere Google Drive. Wähle anschließend beim Export in Folio deinen Drive-Ordner.</p>':'')+
@@ -109,6 +110,7 @@ function home(keepPos=false){
     '<div class="intro"><h1>'+safeText(title||'Buch scannen')+'</h1><p>'+(singlePage?'Ein Foto ergibt eine PDF-Seite. Folio erkennt den äußeren Seitenrand.':'Folio trennt das aufgeschlagene Buch am Falz. Ein Foto ergibt zwei PDF-Seiten.')+'</p><div class="actions">'+layoutSwitch(singlePage)+
     btn('live',singlePage?'Einzelseite scannen':'Doppelseite scannen','camera','primary')+btn('photos','Fotos auswählen','photos','secondary')+btn('example','Mit Beispiel ausprobieren','play','tertiary')+'</div></div></section>');
   if(nextChapter)$('.intro .actions').insertAdjacentHTML('beforebegin',btn('editPending','Nächste Aufnahme · '+safeText(nextChapter.title),'bookmark','pending'));
+  if(setAside.length) $('.intro .actions').insertAdjacentHTML('beforeend',btn('fixHidden','Ausgeblendete Aufnahmen ('+setAside.length+')','copies','secondary'));
   makeBook($('#sample'),false,singlePage)
 }
 function review(keepPos=false){
@@ -123,7 +125,7 @@ function review(keepPos=false){
       (b.confidence<.60?'<span class="warn">Prüfen</span>':'')+more+'</div></div>'
   }).join('');
   screen('review','<section class="review"><div class="bar book-heading"><h1>'+safeText(title||'Dein Buch')+'</h1>'+square('renameCurrent','pen','Buchtitel ändern')+'</div><div class="bar library-status"><span id="savedState">'+(!db||storageFailed?'Nicht gespeichert':'Lokal gespeichert')+'</span>'+btn('newBook','Neues Buch','plus','tertiary')+'</div>'+
-    '<p>'+amount(count())+' aus '+draft.length+(draft.length===1?' Aufnahme':' Aufnahmen')+' · Zum Bearbeiten auf eine Seite tippen.</p>'+chapterStrip()+
+    '<p>'+amount(count())+' aus '+draft.length+(draft.length===1?' Aufnahme':' Aufnahmen')+' · Zum Bearbeiten auf eine Seite tippen.</p>'+chapterStrip()+btn('fixMenu','Scans verbessern','enhance','repair-entry')+
     '<div class="list">'+rows+'</div><div class="dock add-dock">'+layoutSwitch(singlePage)+btn('photos','<span>Fotos</span>','photos','secondary','aria-label="Fotos hinzufügen"')+btn('live','<span>Weiter scannen</span>','camera','secondary','aria-label="Weiter scannen"')+btn('pdf','PDF erstellen','doc','primary')+'</div></section>',keepPos)
 }
 function options(id,group){

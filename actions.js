@@ -4,6 +4,7 @@ modal.addEventListener('close',()=>{
 async function dispatch(el){
   const a=el.dataset.act,id=el.closest('[data-id]')?.dataset.id,b=editor?.item;
   const idx=draft.findIndex(s=>s.id===id);
+  if(a.startsWith('fix'))return improveAction(a,el);
   if(a.startsWith('pg'))return pageAction(a,el);
   const group=Number(el.closest('[data-group]')?.dataset.group);
   switch(a){

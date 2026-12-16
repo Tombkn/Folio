@@ -3,6 +3,7 @@
 // addressed by the original scan id, including those from Folio 1.
 let bookId='',revision=0,singlePage=false,pdfName='',writing=Promise.resolve();
 let storageFailed=false,conflict=false;
+let setAside=[],batchUndo=null;
 const originals=new Map(),discarded=new Set();
 const newBookId=()=>crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
 const defaultName=()=> 'Buch vom '+new Date().toLocaleDateString('de-DE')+' · '+new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
@@ -51,6 +52,7 @@ function loadingState(text){
 }
 function adopt(record){
   bookId=record?.id||'';revision=record?.rev||0;
+  setAside=record?.setAside||[];batchUndo=record?.batchUndo||null;
   pageOrder=record?.order||[];
   draft=record?.draft||[];title=record?.title||'';pdfName=record?.pdfName||'';
   nextChapter=record?.nextChapter||null;filter=record?.filter||'clean';singlePage=!!record?.single;
@@ -83,12 +85,12 @@ async function writeRevision(data,bytes,removals){
       const images=tx.objectStore('images');
       for(const [id,value] of bytes)images.put(value,id);
       for(const id of removals)images.delete(id);
-      putBook(tx,{...data,rev:revision+1})
+      putBook(tx,{setAside,...data,rev:revision+1})
     }
   });
-  revision++;
+  revision++;batchUndo=data.batchUndo||null;
 }
-function persist(add,remove){
+function persist(add,remove,keepBatch=false){
   if(add)originals.set(add.id,add.blob);
   if(remove){originals.delete(remove);discarded.add(remove)}
   if(!bookId){
@@ -97,6 +99,7 @@ function persist(add,remove){
   }
   if(!title)title=defaultName();
   const data={id:bookId,draft:draft.map(b=>({...b})),order:pageOrder.slice(),title,pdfName,filter,nextChapter,single:singlePage,modified:Date.now()};
+  if(keepBatch)data.batchUndo=batchUndo;
   const missing=data.draft.filter(b=>originals.has(b.id)).map(b=>[b.id,originals.get(b.id)]);
   const removals=Array.from(discarded);
   loadingState('Speichert …');
@@ -161,7 +164,7 @@ async function bookDialog(kind,id){
       return
     }
     if(kind==='delete'){
-      ask('Buch löschen?','„'+safeText(b.title)+'“ mit '+amount(b.count)+' wird auf diesem Gerät endgültig gelöscht. Andere Bücher bleiben erhalten.','Buch löschen',()=>deleteBook(id));
+      ask('Buch löschen?','„'+safeText(b.title)+'“ mit '+amount(b.count)+' wird samt eventuell ausgeblendeten Aufnahmen auf diesem Gerät endgültig gelöscht. Andere Bücher bleiben erhalten.','Buch löschen',()=>deleteBook(id));
       return
     }
     sheet(b?'Buch umbenennen':'Neues Buch',
@@ -186,7 +189,7 @@ async function saveBookName(id,name){
       adopt(b)
     }else if(id===bookId){
       title=name;pdfName='';
-      if(!await persist())throw problem('Der Titel konnte nicht gespeichert werden.')
+      if(!await persist(null,null,true))throw problem('Der Titel konnte nicht gespeichert werden.')
     }else{
       await transaction(['books','shelf'],'readwrite',tx=>{
         const books=tx.objectStore('books'),r=books.get(id);
@@ -209,6 +212,7 @@ async function deleteBook(id){
         if(!r.result)return;
         if(id===bookId&&r.result.rev!==revision){conflict=true;tx.abort();return}
         for(const x of r.result.draft)tx.objectStore('images').delete(x.id);
+        for(const x of r.result.setAside||[])tx.objectStore('images').delete(x.scan.id);
         books.delete(id);tx.objectStore('shelf').delete(id);
         const active=state.get('current');
         active.onsuccess=()=>{if(active.result===id)state.delete('current')}
