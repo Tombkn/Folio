@@ -39,7 +39,7 @@ async function renderPDF(){
         previous=b
       }
       const c=imagePage(data,b,j,2950);
-      try{pages.push({width:c.width,height:c.height,blob:await jpeg(c,.944)})}finally{free(c)}
+      try{pages.push({width:c.width,height:c.height,format:b.adjust?.[j]?.format,blob:await jpeg(c,.944)})}finally{free(c)}
     }
     data=null;
     const blob=bookPDF(pages,name,bookmarks);

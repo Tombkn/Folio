@@ -10,15 +10,16 @@ function liveFormat(){
 const singleHandles=[0,2,4,5,7,9,10,12];
 const singleMid=[[2,0,4],[7,5,9],[10,0,5],[12,4,9]];
 function changeLayout(one){
+  if(editor?.kind==='page')return;
   if(editor){
     const b=editor.item;
     if(!!b.single===one)return;
     const saved=b.alternate;
-    b.alternate={points:b.points,keep:b.keep,reversed:b.reversed,confidence:b.confidence,marks:b.marks?.slice()};
+    b.alternate={adjust:b.adjust,points:b.points,keep:b.keep,reversed:b.reversed,confidence:b.confidence,marks:b.marks?.slice()};
     const position=b.reversed?1:0;
     const chosen=b.keep[position]?position:1-position;
     const currentMark=b.marks?.[chosen]||b.marks?.[1-chosen]||'';
-    b.single=one;
+    b.single=one;b.adjust=[];
     if(saved){
       const backup=b.alternate;
       Object.assign(b,saved);

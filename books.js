@@ -7,9 +7,8 @@ const originals=new Map(),discarded=new Set();
 const newBookId=()=>crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
 const defaultName=()=> 'Buch vom '+new Date().toLocaleDateString('de-DE')+' · '+new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
 function bookSummary(b){
-  const first=b.draft[0],j=first?.reversed&&first.keep[1]||!first?.keep[0]?1:0;
-  return {id:b.id,title:b.title,modified:b.modified,cover:first?.thumbs[j]||'',
-    count:b.draft.reduce((n,x)=>n+x.keep.filter(Boolean).length,0)}
+  const pages=orderedPages(b.draft,b.order),first=pages[0];
+  return {id:b.id,title:b.title,modified:b.modified,cover:first?.b.thumbs[first.j]||'',count:pages.length}
 }
 function putBook(tx,b){
   tx.objectStore('books').put(b,b.id);
@@ -52,6 +51,7 @@ function loadingState(text){
 }
 function adopt(record){
   bookId=record?.id||'';revision=record?.rev||0;
+  pageOrder=record?.order||[];
   draft=record?.draft||[];title=record?.title||'';pdfName=record?.pdfName||'';
   nextChapter=record?.nextChapter||null;filter=record?.filter||'clean';singlePage=!!record?.single;
   originals.clear();discarded.clear()
@@ -74,6 +74,20 @@ async function sourceOf(id){
   return new Blob([bytes],{type:'image/jpeg'})
 }
 const bookStores=['books','shelf','state','images'];
+async function writeRevision(data,bytes,removals){
+  await transaction(bookStores,'readwrite',tx=>{
+    const current=tx.objectStore('books').get(data.id);
+    current.onsuccess=()=>{
+      // Do not let an old tab overwrite a newer revision or restore a deleted book.
+      if((current.result?.rev||0)!==revision){conflict=true;tx.abort();return}
+      const images=tx.objectStore('images');
+      for(const [id,value] of bytes)images.put(value,id);
+      for(const id of removals)images.delete(id);
+      putBook(tx,{...data,rev:revision+1})
+    }
+  });
+  revision++;
+}
 function persist(add,remove){
   if(add)originals.set(add.id,add.blob);
   if(remove){originals.delete(remove);discarded.add(remove)}
@@ -82,25 +96,14 @@ function persist(add,remove){
     bookId=newBookId()
   }
   if(!title)title=defaultName();
-  const data={id:bookId,draft:draft.map(b=>({...b})),title,pdfName,filter,nextChapter,single:singlePage,modified:Date.now()};
+  const data={id:bookId,draft:draft.map(b=>({...b})),order:pageOrder.slice(),title,pdfName,filter,nextChapter,single:singlePage,modified:Date.now()};
   const missing=data.draft.filter(b=>originals.has(b.id)).map(b=>[b.id,originals.get(b.id)]);
   const removals=Array.from(discarded);
   loadingState('Speichert …');
   writing=writing.then(async()=>{
     if(!db||conflict)return false;
     const bytes=await Promise.all(missing.map(async([id,blob])=>[id,await blob.arrayBuffer()]));
-    await transaction(bookStores,'readwrite',tx=>{
-      const current=tx.objectStore('books').get(data.id);
-      current.onsuccess=()=>{
-        // Do not let an old tab overwrite a newer revision or restore a deleted book.
-        if((current.result?.rev||0)!==revision){conflict=true;tx.abort();return}
-        const images=tx.objectStore('images');
-        for(const [id,value] of bytes)images.put(value,id);
-        for(const id of removals)images.delete(id);
-        putBook(tx,{...data,rev:revision+1})
-      }
-    });
-    revision++;
+    await writeRevision(data,bytes,removals);
     for(const [id] of missing)originals.delete(id);
     for(const id of removals)discarded.delete(id);
     storageFailed=false;$('#notice').hidden=true;loadingState('Lokal gespeichert');

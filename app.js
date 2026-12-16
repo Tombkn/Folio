@@ -12,7 +12,10 @@ const amount=n=>n+(n===1?' Seite':' Seiten');
 function url(blob){let u=URL.createObjectURL(blob);urlMap.push(u);return u}
 function clearURLs(){urlMap.splice(0).forEach(u=>URL.revokeObjectURL(u))}
 function screen(id,html,keepPos=false){
-  clearURLs();document.body.dataset.screen=id;main.innerHTML=html;
+  clearURLs();
+  // Release backing stores immediately when paging through a long book.
+  for(const previous of document.querySelectorAll('#main canvas'))free(previous);
+  document.body.dataset.screen=id;main.innerHTML=html;
   if(!keepPos)window.scrollTo(0,0)
 }
 function busy(label){$('#busyLabel').textContent=label||'';$('#busy').hidden=!label}
@@ -27,7 +30,8 @@ function help(){
   sheet('So scannst du ein Buch',
     '<p><strong>1. Seiten wählen</strong><br>Wähle „Einzelseite“ für ein Blatt oder „Doppelseite“ für zwei Seiten mit Falz. Lege das Buch auf eine dunkle Fläche. Halte das iPhone gerade darüber. Alle vier Ecken und etwas Tisch sollten sichtbar sein.</p>'+
     '<p><strong>2. Seiten aufnehmen</strong><br>In „Auto“ löst Folio bei einem ruhigen, scharfen Bild aus. Warte auf die Bestätigung und blättere um. Du kannst auch direkt den weißen Auslöser drücken.</p>'+
-    '<p><strong>3. Zuschnitt prüfen</strong><br>Tippe auf „Fertig“ und wähle eine Aufnahme. Du kannst zwischen Einzelseite und Doppelseite wechseln. Setze die Punkte auf die Ränder und bei Doppelseiten die mittlere Linie auf den Falz.</p>'+
+    '<p><strong>3. Zuschnitt prüfen</strong><br>Tippe auf „Fertig“ und dann auf „Aufnahme zuschneiden“. Du kannst zwischen Einzelseite und Doppelseite wechseln. Setze die Punkte auf die Ränder und bei Doppelseiten die mittlere Linie auf den Falz.</p>'+
+    '<p><strong>Einzelne Seite ändern</strong><br>Tippe auf ein Seitenbild. Drehe es, korrigiere den Zuschnitt, die Helligkeit oder die Größe. „Erneut aufnehmen“ ersetzt nur diese Seite. Mit „Neu anordnen“ wählst du ihren Platz im Buch. Die Kapitelmarke bleibt bei der Seite. Wische zum Blättern oder nutze die Pfeile. Folio speichert beim Blättern und beim Weiterscannen.</p>'+
     '<p><strong>4. Kapitel festlegen</strong><br>In der Kamera setzt „Kapitel“ einen Titel für das nächste Foto. In der Übersicht kannst du mit „Kapitelstart“ jede linke oder rechte Seite markieren. Unter „Kapitel“ kannst du die Namen und Startseiten ändern.</p>'+
     '<p><strong>5. PDF sichern</strong><br>Wähle unter „PDF erstellen“ das ganze Buch oder ein Kapitel aus. Die Kapitel erscheinen in der Lesezeichenliste kompatibler PDF-Reader.</p>'+
     (appNative?'<p><strong>Google Drive</strong><br>Richte die Drive-App ein. Öffne in der App „Dateien“ den Bereich „Durchsuchen“, dann „…“ und „Bearbeiten“. Aktiviere Google Drive. Wähle anschließend beim Export in Folio deinen Drive-Ordner.</p>':'')+
@@ -72,10 +76,6 @@ async function decode(blob,limit=3900,turn=0){
 function detect(c,single=singlePage){
   let small=scaled(c,620);const d=detectBook(pixels(small),single);free(small);return d
 }
-function imagePage(data,item,s,edge){
-  const out=warpPage(data,item.points,item.single?'single':s?'right':'left',item.mode,edge);
-  const c=canvas(out.width,out.height);c.getContext('2d').putImageData(new ImageData(out.data,out.width,out.height),0,0);return c
-}
 function miniatures(src,item){
   const small=scaled(src,1024),data=pixels(small);free(small);
   return (item.single?[0]:[0,1]).map(s=>{const c=imagePage(data,item,s,365),u=c.toDataURL('image/jpeg',.83);free(c);return u})
@@ -112,21 +112,29 @@ function home(keepPos=false){
   makeBook($('#sample'),false,singlePage)
 }
 function review(keepPos=false){
-  let n=1;
-  const rows=draft.map((b,i)=>{
-    const pair=(b.reversed?[1,0]:[0,1]).filter(j=>b.keep[j]).map(j=>chapterPageLabel(b,j,n++)).join('');
-    return '<div class="scanrow" data-id="'+b.id+'"><div class="pair">'+pair+'</div><div class="bar">'+btn('edit','Zuschneiden','crop')+(b.confidence<.60?'<span class="warn">Prüfen</span>':'')+square('options','more','Aufnahme '+(i+1)+' bearbeiten')+'</div></div>'
+  const rows=pageGroups().map((group,i)=>{
+    const {b,spread,index}=group[0],pair=group.map(p=>chapterPageLabel(b,p.j,p.index+1)).join('');
+    const split=group.length===1&&b.keep.every(Boolean);
+    const crop=b.detached||split?btn('pageCrop','Zuschneiden','crop','tool','data-index="'+index+'"'):
+      btn('edit',group.length>1?'Aufnahme zuschneiden':'Zuschneiden','crop');
+    const more=split?square('pageOptions','more','Optionen für Seite '+(index+1)):
+        square('options','more','Aufnahme '+(spread+1)+' bearbeiten');
+    return '<div class="scanrow" data-group="'+i+'" data-id="'+b.id+'" data-page="'+index+'"><div class="pair">'+pair+'</div><div class="bar">'+crop+
+      (b.confidence<.60?'<span class="warn">Prüfen</span>':'')+more+'</div></div>'
   }).join('');
   screen('review','<section class="review"><div class="bar book-heading"><h1>'+safeText(title||'Dein Buch')+'</h1>'+square('renameCurrent','pen','Buchtitel ändern')+'</div><div class="bar library-status"><span id="savedState">'+(!db||storageFailed?'Nicht gespeichert':'Lokal gespeichert')+'</span>'+btn('newBook','Neues Buch','plus','tertiary')+'</div>'+
-    '<p>'+amount(count())+' aus '+draft.length+(draft.length===1?' Aufnahme':' Aufnahmen')+' · Zum Prüfen auf eine Seite tippen.</p>'+chapterStrip()+
-    '<div class="list">'+rows+'</div><div class="dock add-dock">'+layoutSwitch(singlePage)+btn('photos','<span>Fotos</span>','photos','secondary','aria-label="Fotos hinzufügen"')+btn('live','<span>Scannen</span>','camera','secondary','aria-label="Weiter scannen"')+btn('pdf','PDF erstellen','doc','primary')+'</div></section>',keepPos)
+    '<p>'+amount(count())+' aus '+draft.length+(draft.length===1?' Aufnahme':' Aufnahmen')+' · Zum Bearbeiten auf eine Seite tippen.</p>'+chapterStrip()+
+    '<div class="list">'+rows+'</div><div class="dock add-dock">'+layoutSwitch(singlePage)+btn('photos','<span>Fotos</span>','photos','secondary','aria-label="Fotos hinzufügen"')+btn('live','<span>Weiter scannen</span>','camera','secondary','aria-label="Weiter scannen"')+btn('pdf','PDF erstellen','doc','primary')+'</div></section>',keepPos)
 }
-function options(id){
-  const i=draft.findIndex(b=>b.id===id);
-  sheet('Aufnahme '+(i+1),'<div class="actions" data-id="'+id+'">'+btn('edit','Zuschnitt und Filter','crop','secondary')+
-    btn('move-up','Eine Position nach vorn','','secondary',i===0?'disabled':'')+
-    btn('move-down','Eine Position nach hinten','','secondary',i===draft.length-1?'disabled':'')+
-    btn('remove','Aufnahme löschen','trash','danger')+'</div>')
+function options(id,group){
+  const i=draft.findIndex(b=>b.id===id),b=draft[i];
+  const pages=pageGroups()[group];
+  sheet('Aufnahme '+(i+1),'<div class="actions" data-id="'+id+'" data-group="'+group+'">'+
+    pages.map(p=>btn('openPage','Seite '+(p.index+1)+' bearbeiten','pen','secondary','data-index="'+p.index+'"')).join('')+
+    (b.detached?'':btn('edit','Aufnahme zuschneiden','crop','secondary'))+
+    btn('move-up','Eine Position nach vorn','','secondary',group===0?'disabled':'')+
+    btn('move-down','Eine Position nach hinten','','secondary',group===pageGroups().length-1?'disabled':'')+
+    btn('remove',amount(pages.length)+' löschen','trash','danger')+'</div>')
 }
 function ask(heading,message,label,fn){
   sheet(heading,'<p>'+message+'</p><div class="actions">'+btn('yes',label,'trash','secondary danger')+btn('close','Abbrechen','','primary')+'</div>');modalAction=fn

@@ -3,15 +3,7 @@
 // from the current spread order, reading direction and visible pages.
 let nextChapter=null,editingChapter=-1;
 const safeText=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-function bookPages(){
-  const pages=[];
-  for(const [i,b] of draft.entries()){
-    for(const j of (b.reversed?[1,0]:[0,1]))if(b.keep[j]){
-      pages.push({b,j,spread:i,title:b.marks?.[j]||'',index:pages.length})
-    }
-  }
-  return pages
-}
+function bookPages(){return orderedPages(draft,pageOrder)}
 function sections(pages=bookPages()){
   let chapters=[];
   for(const p of pages){
@@ -38,7 +30,7 @@ function chapterStrip(){
 }
 function chapterPageLabel(b,j,num){
   const mark=b.marks?.[j];
-  return '<div class="leaf"><button data-act="edit" class="page"><img alt="" src="'+b.thumbs[j]+'"><span>Seite '+num+'</span></button>'+
+  return '<div class="leaf"><button data-act="openPage" data-index="'+(num-1)+'" class="page" aria-label="Seite '+num+' bearbeiten"><img loading="lazy" alt="" src="'+b.thumbs[j]+'"><span>'+icon('pen')+'Seite '+num+'</span></button>'+
     btn('markPage',mark?safeText(mark):'Kapitelstart','bookmark','mark-page'+(mark?' marked':''),'data-start="'+(num-1)+'" aria-label="'+(mark?'Kapitel bearbeiten':'Kapitel anlegen')+' auf Seite '+num+'"')+'</div>'
 }
 function showChapters(){

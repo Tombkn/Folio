@@ -258,3 +258,125 @@ body[data-screen=edit] #shelfBtn{display:none}
   .edit .workarea{min-height:0}
   .edit .dock{position:static}
 }
+
+/* Each page opens independently. Keep the two scan actions reachable on phones. */
+.review .leaf .page>span{display:inline-flex;align-items:center;gap:6px;color:var(--green);font-weight:600}
+.review .leaf .page>span svg{width:15px;height:15px}
+.review .add-dock .secondary[data-act=live] span{display:inline}
+.edit-links{display:flex;justify-content:center;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:8px;gap:8px}
+.edit-links .tool{font-size:.87rem}
+body[data-screen=page] header,body[data-screen=page] footer{display:none}
+body[data-screen=page] #shell{padding:calc(10px + var(--top)) max(4%,env(safe-area-inset-right)) calc(12px + var(--bottom)) max(4%,env(safe-area-inset-left))}
+body[data-screen=page] main{margin:0 auto;max-width:980px}
+.page-editor{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(350px,1fr);grid-template-rows:auto minmax(0,1fr);gap:20px 30px;align-items:center;
+  height:calc(100vh - var(--top) - var(--bottom) - 22px);height:calc(100dvh - var(--top) - var(--bottom) - 22px);min-height:490px}
+.page-nav{display:grid;grid-column:1/-1;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;justify-content:space-between;padding-top:5px}
+.page-nav .square{color:var(--deep);padding:9px}
+.page-pager{justify-self:center;display:grid;align-items:center;gap:10px;grid-template-columns:44px minmax(0,1fr) 44px;width:min(100%,358px);text-align:center}
+.page-pager .square{background:var(--mint);border-radius:100%}
+.page-pager h1{font-size:clamp(1.35rem,3.8vw,2rem);line-height:1.13}
+.page-pager small{display:block;color:var(--muted);max-width:100%;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.2}
+.page-stage,.page-frame{width:100%;height:100%;min-height:0;min-width:0;display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);place-items:center;position:relative;margin:0;
+  padding:22px;border-radius:20px;overflow:hidden}
+.page-stage{background:radial-gradient(#85aa963d 1px,transparent 1.2px) center/18px 18px,#dfece4;touch-action:pan-y pinch-zoom;cursor:zoom-in}
+.page-stage:active{transform:none}
+.page-stage canvas{display:block;width:auto;height:auto;max-height:100%;max-width:100%;object-fit:contain;filter:drop-shadow(0 3px 6px #0e312025)}
+.page-stage .magnify{position:absolute;display:grid;place-items:center;right:9px;bottom:9px;padding:8px;border-radius:50%;background:#ffffffed;color:var(--deep);box-shadow:0 2px 6px #18352d15;font-size:.95rem}
+.page-frame{background:#152c26;padding:19px}
+.page-frame #frame{width:fit-content;height:fit-content;max-width:100%;max-height:100%;min-width:0;min-height:0}
+.page-frame #picture{max-width:100%;max-height:100%;object-fit:contain}
+.page-controls{min-width:0}
+.page-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch;gap:9px}
+.pg-tool{background:white;border:1px solid var(--line);flex-direction:column;justify-content:flex-start;gap:9px;padding:15px 3px 9px;min-width:0;color:var(--deep);font-size:.84rem;line-height:1.16;font-weight:600;border-radius:14px}
+.pg-tool svg{width:24px;height:24px;stroke-width:1.68}
+.pg-tool span{display:flex;align-items:center;justify-content:center;min-height:2.32em;max-width:100%;overflow-wrap:break-word}
+.pg-tool[data-act=pgDelete]{color:var(--red)}
+.page-note,.page-panel p{font-size:.84rem;line-height:1.35;text-align:center;text-wrap:balance;margin:16px auto}
+.page-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.page-actions button{padding:12px 6px;min-width:0;gap:6px;font-size:.96rem}
+.page-panel{padding:12px 16px 16px;border:1px solid var(--line);border-radius:20px;background:#fff}
+.page-panel .bar{margin-bottom:6px}
+.page-panel .bar button{padding-right:0}
+.page-panel h2{font-size:1.55rem}
+.page-panel .tools,.page-panel .filters{gap:4px}
+.page-panel .tools button{padding:7px;gap:4px;font-size:.86rem}
+.page-panel .filters button{padding:8px 10px}
+.page-panel p{margin:7px auto}
+.slider{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:5px;margin-top:12px;font-size:.91rem}
+.slider label{font-weight:600}
+.slider output{color:var(--green);font-weight:600;justify-self:end;font-variant-numeric:tabular-nums}
+.slider input{width:100%;min-width:0;grid-column:1/-1;accent-color:var(--green);margin:0;cursor:pointer;height:34px}
+.range-note{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.range-note small{color:var(--muted);line-height:1.3}
+.range-note button{padding:7px 0;font-size:.85rem;min-height:40px}
+.move-row{display:flex;align-items:center;gap:12px;margin:12px auto}
+.move-row input{width:80px;text-align:center;padding:11px 6px}
+.move-row label{margin:0 auto 0 0}
+.move-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;max-height:37svh;overflow:auto;padding:6px 2px}
+.move-card{display:flex;flex-direction:column;gap:8px;min-width:0;padding:7px 4px;background:white;border:2px solid var(--line);font-size:.86rem}
+.move-card img{width:100%;height:72px;object-fit:contain}
+.move-card[aria-pressed=true]{color:var(--green);border-color:var(--green);background:var(--mint)}
+@media(hover:hover){
+  .pg-tool:hover,.move-card:hover{background:#e8f4ec;border-color:#accdbb}
+  .page-nav .square:hover{background:#d0e7dc}
+  .pg-tool[data-act=pgDelete]:hover{background:#fff1ec;border-color:#e4cec5}
+}
+@media(max-width:850px) and (orientation:portrait),(max-width:665px){
+  .page-editor{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(170px,1fr) auto;gap:12px;min-height:535px;max-width:620px;margin:auto}
+  .page-nav{padding:0}
+  .page-pager{gap:4px}
+  .page-pager small{font-size:.79rem;margin-top:2px}
+  .page-tools{gap:7px}
+  .pg-tool{font-size:clamp(.72rem,3.15vw,.86rem);padding:10px 1px 5px;gap:5px}
+  .pg-tool svg{width:22px;height:22px}
+  .page-note{margin:10px auto;font-size:.79rem}
+  .page-stage{padding:15px}
+  .page-panel{padding:6px 12px 10px}
+  .page-panel .bar{margin-bottom:0}
+  .page-panel .tools button{padding:6px 4px}
+  .page-actions button{font-size:clamp(.84rem,3.9vw,.98rem)}
+  .page-panel .slider{margin:8px auto 0}
+  .page-panel .range-note button{min-height:34px}
+}
+@media(max-width:570px){
+  .review .add-dock{gap:7px}
+  .review .add-dock button:not(.format button){font-size:.9rem;gap:5px;padding:11px 8px;min-height:50px}
+  .review .add-dock .primary{white-space:nowrap}
+  .review .add-dock [data-act=photos]{min-width:45px}
+  .review .add-dock [data-act=live]{flex:1.1}
+  .edit-links{gap:0;justify-content:space-evenly}
+  .edit-links .tool{flex:1;flex-direction:column;gap:4px;padding:8px 2px;font-size:.8rem}
+  .edit .dock{margin-top:6px}
+}
+@media(max-width:390px){
+  .page-actions button svg,.page-panel .tools button svg,.review .add-dock [data-act=pdf] svg{display:none}
+  .page-pager h1{font-size:1.18rem}
+  .page-pager small{font-size:.76rem}
+  .page-panel .filters button{font-size:.79rem;padding:7px}
+  .page-panel .tools .tool{font-size:.81rem}
+  .page-actions button{font-size:.89rem}
+  .review .scanrow>.bar{gap:4px}
+  .scanrow .bar .tool{font-size:.84rem;padding-inline:1px}
+  .review .add-dock button:not(.format button){font-size:.84rem;padding-inline:5px}
+}
+@media(max-width:350px){
+  .review .add-dock [data-act=live] svg{display:none}
+  .page-pager{gap:1px}
+  .page-pager h1{font-size:1.08rem}
+  .page-tools{gap:4px}.pg-tool{font-size:.65rem}
+}
+@media(orientation:landscape) and (min-width:666px) and (max-height:570px){
+  body[data-screen=page] #shell{padding-top:calc(4px + var(--top));padding-bottom:calc(4px + var(--bottom))}
+  .page-editor{height:calc(100dvh - var(--top) - var(--bottom) - 8px);min-height:286px;gap:7px 15px;grid-template-columns:minmax(0,1fr) minmax(322px,1.04fr)}
+  .page-nav{padding:0}
+  .page-pager h1{font-size:1.35rem}.page-pager small{margin-top:1px;font-size:.75rem}
+  .pg-tool{padding:6px 2px 4px;gap:3px;font-size:.72rem}
+  .pg-tool svg{width:20px;height:20px}
+  .page-tools{gap:5px}
+  .page-actions button{min-height:42px;padding:7px;font-size:.87rem}
+  .page-panel{padding:3px 10px 5px}
+  .page-panel .bar{margin-bottom:0}
+  .page-panel .bar .tool,.page-panel .range-note button{min-height:32px}
+  .page-panel .slider{margin-top:5px;gap:1px}
+  .page-note{font-size:.78rem;margin:6px auto}
+}

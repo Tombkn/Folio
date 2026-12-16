@@ -31,8 +31,11 @@ function flatPoints(){return Array.from({length:10},(_,i)=>[i%5/4,i<5?0:1]).conc
 async function edit(id){
   busy('Original öffnen …');
   try{
-    const b=draft.find(item=>item.id===id),src=await decode(await sourceOf(id),1900,b.turn);
+    const b=draft.find(item=>item.id===id);
+    if(b.detached)return await openPage(bookPages().find(p=>p.b===b).index,'crop');
+    const src=await decode(await sourceOf(id),1900,b.turn);
     editor={item:JSON.parse(JSON.stringify(b)),src,scroll:window.scrollY};
+    if(b.keep.every(Boolean))editor.item.reversed=bookPages().find(p=>p.b===b)?.j===1;
     editView('crop')
   }finally{busy()}
 }
@@ -40,6 +43,11 @@ function editView(tab){
   const {item:b,src}=editor;
   editor.tab=tab;
   const crop=tab==='crop',index=draft.findIndex(s=>s.id===b.id)+1;
+  const pages=orderedPages([b]),pageLinks=pages.map(({j})=>{
+    const num=bookPages().find(p=>p.b.id===b.id&&p.j===j)?.index;
+    const label=b.single?'Seite bearbeiten':j?'Rechts bearbeiten':'Links bearbeiten';
+    return btn('editSide',label,'pen','tool','data-side="'+j+'"'+(num!=null?' aria-label="Seite '+(num+1)+' bearbeiten"':''))
+  }).join('');
   let content;
   if(crop){
     content=layoutSwitch(b.single)+'<div class="workarea"><div id="frame"><canvas id="picture"></canvas><canvas id="handles" aria-label="Zuschnitt mit den Punkten anpassen"></canvas></div><canvas id="lens" hidden width="240" height="240"></canvas></div>'+
@@ -57,17 +65,28 @@ function editView(tab){
   }
   screen('edit','<section class="edit"><div class="bar"><h1>Aufnahme '+index+' von '+draft.length+'</h1>'+square('cancel','close','Ohne Änderungen zurück')+'</div><div class="switch">'+
     btn('crop','Zuschnitt','crop','','aria-pressed="'+crop+'"')+btn('preview','Vorschau','doc','','aria-pressed="'+!crop+'"')+'</div>'+content+
+    '<div class="edit-links">'+pageLinks+btn('saveScan','Weiter scannen','camera','tool')+'</div>'+
     '<div class="dock">'+(index<draft.length?btn('next','Sichern & weiter','','secondary'):'')+btn('save','Übernehmen','check','primary')+'</div></section>',document.body.dataset.screen==='edit');
   if(crop){
     const pic=$('#picture');pic.width=src.width;pic.height=src.height;pic.getContext('2d').drawImage(src,0,0);
     installHandles()
   }
 }
-function installHandles(){
-  const o=$('#handles'),p=$('#picture'),lens=$('#lens'),b=editor.item,g=o.getContext('2d');
+function installHandles(b=editor.item,onChange=null){
+  const o=$('#handles'),p=$('#picture'),lens=$('#lens'),g=o.getContext('2d');
   let drag=null,W,H;
   const clamp=n=>Math.min(1,Math.max(0,n));
   function redraw(){
+    // Explicitly fit the rotated image. Object-fit letterboxing would
+    // displace handles and the touch magnifier on narrow screens.
+    if(onChange){
+      const frame=p.parentElement,area=frame.parentElement;
+      const scale=Math.min((area.clientWidth-38)/p.width,(area.clientHeight-38)/p.height);
+      if(scale>0){
+        frame.style.width=p.style.width=p.width*scale+'px';
+        frame.style.height=p.style.height=p.height*scale+'px'
+      }
+    }
     const rect=p.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,3);
     W=rect.width;H=rect.height;
     if(!W||!H)return;
@@ -114,17 +133,45 @@ function installHandles(){
     for(const row of (b.single?[[0,2,4],[5,7,9],[10,12]]:[[0,1,2,3,4],[5,6,7,8,9],[10,11,12]]))for(let j=1;j<row.length;j++)if(points[row[j]][0]-points[row[j-1]][0]<.025)return;
     for(let j=0;j<5;j++)if(points[j+5][1]-points[j][1]<.14)return;
     for(let j=0;j<3;j+=b.single?2:1)if(points[j+10][1]<points[j*2][1]+.045||points[j+10][1]>points[j*2+5][1]-.045)return;
-    b.points=points;b.confidence=1;redraw()
+    b.points=points;b.confidence=1;
+    if(onChange)onChange(points);
+    else resetSharedCrop();
+    redraw()
   };
   o.onlostpointercapture=o.onpointerup=o.onpointercancel=()=>{drag=null;redraw()};
-  redraw();requestAnimationFrame(redraw)
+  redraw();requestAnimationFrame(()=>{if(editor?.redraw===redraw)redraw()})
 }
-window.addEventListener('resize',()=>{if(editor?.tab==='crop')editor.redraw()});
-async function saveEdit(next){
+window.addEventListener('resize',()=>{if(editor?.tab==='crop')editor.redraw?.()});
+function resetSharedCrop(){
+  const b=editor.item;
+  if(!b.adjust?.some(x=>x?.points))return;
+  b.adjust=b.adjust.map(s=>{
+    if(!s)return s;
+    const next={...s};delete next.points;return next
+  });
+  editor.resetCrop=true;
+  toast('Der gemeinsame Zuschnitt ersetzt die einzelnen Zuschnitte beim Speichern.')
+}
+async function saveEdit(next,side=null,scan=false,confirmed=false){
   const {item,src,scroll}=editor;
-  const i=draft.findIndex(b=>b.id===item.id);
-  item.thumbs=miniatures(src,item);item.confidence=1;filter=item.mode;draft[i]=item;
-  free(src);editor=null;await persist();
-  if(next&&draft[i+1]){await edit(draft[i+1].id);editor.scroll=scroll}
-  else {home();window.scrollTo(0,scroll)}
+  if(editor.resetCrop&&!confirmed){
+    sheet('Zuschnitte ersetzen?','<p>Der gemeinsame Zuschnitt ersetzt die einzelnen Zuschnitte dieser Aufnahme. Helligkeit, Drehung und Größe bleiben erhalten.</p><div class="actions">'+
+      btn('yes','Zuschnitte übernehmen','check','primary')+btn('close','Abbrechen','','secondary')+'</div>');
+    modalAction=()=>saveEdit(next,side,scan,true);return
+  }
+  busy('Aufnahme speichern …');
+  try{
+    const i=draft.findIndex(b=>b.id===item.id);
+    item.thumbs=miniatures(src,item);item.confidence=1;filter=item.mode;
+    changeCaptureOrder(draft[i],item);draft[i]=item;
+    free(src);editor=null;const ok=await persist();
+    if(!ok){home();toast('Nicht gespeichert. Prüfe den freien Speicher.');return}
+    if(side!=null){
+      const p=bookPages().find(p=>p.b===item&&p.j===side);
+      if(p){await openPage(p.index,'tools',scroll);return}
+    }
+    if(next&&draft[i+1]){await edit(draft[i+1].id);editor.scroll=scroll}
+    else {home();window.scrollTo(0,scroll)}
+  }catch(err){if(!editor)home();throw err}finally{busy()}
+  if(scan)await openCamera()
 }

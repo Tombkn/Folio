@@ -48,16 +48,18 @@
     object(3, '<< /Title ' + titleHex(title) + ' >>');
 
     for (let i = 0; i < pages.length; i++) {
-      const { blob, width, height } = pages[i] || {};
+      const { blob, width, height, format } = pages[i] || {};
       if (!(blob instanceof Blob) || !blob.size ||
           (blob.type && !/^image\/jpe?g$/i.test(blob.type)) ||
           ![width, height].every(n => Number.isInteger(n) && n > 0 && n <= 65535)) {
         throw new Error('Seite ' + (i + 1) + ' konnte nicht als JPEG gelesen werden.');
       }
       const id = pageId(i);
-      const scale = (297 * 72 / 25.4) / Math.max(width, height);
-      const w = (width * scale).toFixed(4);
-      const h = (height * scale).toFixed(4);
+      const mm = format==='a4'?[210,297]:format==='a5'?[148,210]:null;
+      if(mm&&width>height)mm.reverse();
+      const scale = 297 / Math.max(width, height);
+      const w = ((mm?mm[0]:width*scale)*72/25.4).toFixed(4);
+      const h = ((mm?mm[1]:height*scale)*72/25.4).toFixed(4);
       object(id, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + w + ' ' + h +
         '] /Resources << /XObject << /Im ' + (id + 2) + ' 0 R >> >> /Contents ' +
         (id + 1) + ' 0 R >>');
