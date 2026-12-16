@@ -1,0 +1,72 @@
+modal.addEventListener('close',()=>{
+  if(pdfURL){URL.revokeObjectURL(pdfURL);pdfFile=null;pdfURL=null}
+});
+async function dispatch(el){
+  const a=el.dataset.act,id=el.closest('[data-id]')?.dataset.id,b=editor?.item;
+  const idx=draft.findIndex(s=>s.id===id);
+  switch(a){
+    case 'chapters':case 'addChapter':case 'markPage':case 'editPending':case 'liveChapter':case 'deleteChapter':chapterAction(a,el);break;
+    case 'help':help();break;
+    case 'close':closeSheet();break;
+    case 'yes':{let fn=modalAction;closeSheet();if(fn)await fn();break}
+    case 'live':if(modal.open)closeSheet();await openCamera();break;
+    case 'photos':case 'native-photo':
+      if(modal.open)closeSheet();$(a==='photos'?'#photos':'#camera').click();break;
+    case 'systemcam':
+      if(live.saving){toast('Bitte warte, bis die Aufnahme fertig ist.');return}
+      finishCamera();$('#camera').click();break;
+    case 'snap':await takeLive();break;
+    case 'flash':lightDialog();break;
+    case 'setFlash':await setFlash(el.dataset.choice);break;
+    case 'finish':finishCamera();break;
+    case 'auto':case 'manual':
+      pageMode=a;for(const e of document.querySelectorAll('.live .switch button'))e.setAttribute('aria-pressed',String(e===el));break;
+    case 'camhelp':
+      sheet('Kamera','<p>Lege das Buch auf einen dunklen Untergrund. Halte das iPhone waagerecht darüber. Zeige alle Ecken und vermeide Schatten am Falz.</p><p>„Auto“ wartet auf ein ruhiges, scharfes Bild. Blättere erst nach der Bestätigung um. Bleibt die Erkennung aus, kannst du jederzeit selbst auslösen.</p><p>„Einzelfoto“ öffnet die normale Kamera für eine separate Aufnahme. Das kann bei kleiner Schrift eine höhere Auflösung liefern.</p><div class="actions">'+btn('close','Weiter scannen','camera','primary')+'</div>');break;
+    case 'example':await importPhotos([1],true);break;
+    case 'options':options(id);break;
+    case 'move-up':case 'move-down':{
+      closeSheet();const j=idx+(a==='move-up'?-1:1);
+      if(j>=0&&j<draft.length){[draft[idx],draft[j]]=[draft[j],draft[idx]];persist();review(true)}
+      break
+    }
+    case 'remove':
+      ask('Aufnahme löschen?','Das Foto, die dazugehörigen Seiten und ihre Kapitelmarken werden aus dem Entwurf entfernt.','Aufnahme löschen',()=>{
+        if(idx>=0){draft.splice(idx,1);persist(null,id);home(true)}
+      });break;
+    case 'reset':
+      ask('Neues Buch beginnen?','Der aktuelle Entwurf mit '+amount(count())+' wird gelöscht. Sichere zuerst deine PDF.','Entwurf löschen',()=>{
+        draft=[];nextChapter=null;title='';filter='clean';persist(null,'all');home()
+      });break;
+    case 'edit':if(modal.open)closeSheet();await edit(id);break;
+    case 'cancel':{const y=editor.scroll;home();window.scrollTo(0,y);break}
+    case 'save':case 'next':await saveEdit(a==='next');break;
+    case 'preview':case 'crop':editView(a);break;
+    case 'full':b.points=flatPoints();b.confidence=1;editor.redraw();break;
+    case 'rotate':case 'auto-crop':{
+      if(a==='rotate'){
+        b.turn=(b.turn+1)%4;const old=editor.src;editor.src=scaled(old,1900,1);free(old);
+      }
+      Object.assign(b,detect(editor.src));editView('crop');break
+    }
+    case 'filter':b.mode=el.dataset.mode;editView('preview');break;
+    case 'swap':b.reversed=!b.reversed;editView('preview');break;
+    case 'keep':
+      sheet('Seiten übernehmen','<div class="actions">'+['Beide Seiten','Nur linke Seite','Nur rechte Seite'].map((t,j)=>btn('select-'+j,t,'','secondary')).join('')+'</div>');break;
+    case 'select-0':case 'select-1':case 'select-2':b.keep=[a!=='select-2',a!=='select-1'];closeSheet();editView('preview');break;
+    case 'zoom':{
+      const image=el.querySelector('img');sheet(image.alt,'<img alt="Seitenansicht" src="'+image.src+'">',true);break
+    }
+    case 'pdf':pdfDialog();break;
+    case 'make':await renderPDF();break;
+    case 'files':case 'share':await sendPDF(a);break
+  }
+}
+document.addEventListener('click',e=>{
+  const el=e.target.closest('button[data-act]');
+  if(el&&!el.disabled&&$('#busy').hidden)dispatch(el).catch(failure)
+});
+for(const input of document.querySelectorAll('input[type=file]'))input.onchange=()=>{
+  const files=Array.from(input.files);input.value='';importPhotos(files).catch(failure)
+};
+boot().catch(failure);
