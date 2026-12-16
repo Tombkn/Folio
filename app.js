@@ -25,17 +25,16 @@ function sheet(heading,body,wide=false){
 }
 function help(){
   sheet('So scannst du ein Buch',
-    '<p><strong>1. Buch ausrichten</strong><br>Lege es auf einen dunklen, matten Tisch. Halte das iPhone quer und gerade darüber. Alle vier Ecken und etwas Tisch sollten sichtbar sein.</p>'+
+    '<p><strong>1. Seiten wählen</strong><br>Wähle „Einzelseite“ für ein Blatt oder „Doppelseite“ für zwei Seiten mit Falz. Lege das Buch auf eine dunkle Fläche. Halte das iPhone gerade darüber. Alle vier Ecken und etwas Tisch sollten sichtbar sein.</p>'+
     '<p><strong>2. Seiten aufnehmen</strong><br>In „Auto“ löst Folio bei einem ruhigen, scharfen Bild aus. Warte auf die Bestätigung und blättere um. Du kannst auch direkt den weißen Auslöser drücken.</p>'+
-    '<p><strong>3. Zuschnitt prüfen</strong><br>Tippe auf „Fertig“ und dann auf eine Doppelseite. Ziehe die Punkte auf den Rand und die mittlere Linie auf den Falz. Unter „Vorschau“ prüfst du beide Einzelseiten.</p>'+
+    '<p><strong>3. Zuschnitt prüfen</strong><br>Tippe auf „Fertig“ und wähle eine Aufnahme. Du kannst zwischen Einzelseite und Doppelseite wechseln. Setze die Punkte auf die Ränder und bei Doppelseiten die mittlere Linie auf den Falz.</p>'+
     '<p><strong>4. Kapitel festlegen</strong><br>In der Kamera setzt „Kapitel“ einen Titel für das nächste Foto. In der Übersicht kannst du mit „Kapitelstart“ jede linke oder rechte Seite markieren. Unter „Kapitel“ kannst du die Namen und Startseiten ändern.</p>'+
     '<p><strong>5. PDF sichern</strong><br>Wähle unter „PDF erstellen“ das ganze Buch oder ein Kapitel aus. Die Kapitel erscheinen in der Lesezeichenliste kompatibler PDF-Reader.</p>'+
     (appNative?'<p><strong>Google Drive</strong><br>Richte die Drive-App ein. Öffne in der App „Dateien“ den Bereich „Durchsuchen“, dann „…“ und „Bearbeiten“. Aktiviere Google Drive. Wähle anschließend beim Export in Folio deinen Drive-Ordner.</p>':'')+
-    '<p><strong>Datenschutz</strong><br>Fotos und Entwurf bleiben lokal. Sichere die PDF vor dem Löschen von App- oder Browserdaten. „Neues Buch“ löscht den aktuellen Entwurf.</p>'+
+    '<p><strong>Datenschutz</strong><br>Folio speichert Bücher automatisch auf diesem Gerät. Tippe auf „Bücher“, um ein Buch zu öffnen, umzubenennen oder zu löschen. „Neues Buch“ behält die bisherigen Bücher. Sichere wichtige PDFs zusätzlich in Dateien, da beim Löschen von Browserdaten alle Bücher verloren gehen können.</p>'+
     '<p><strong>Auf dem iPhone</strong><br>In Safari über Teilen zum Home-Bildschirm hinzufügen. Öffne Folio dort einmal online und warte auf „Offline bereit“.</p>'+
     '<div class="actions">'+btn('close','Verstanden','check','primary')+'</div>')
 }
-function warn(){let n=$('#notice');n.hidden=false;n.textContent='Der Entwurf ist nur bis zum Schließen verfügbar. Sichere die PDF vor dem Verlassen.'}
 function failure(e){
   console.warn(e);busy();const message=e?.name==='QuotaExceededError'?'Speicher voll. Sichere die bisherigen Seiten als PDF.':(e?.user||'Das Bild konnte nicht verarbeitet werden. Versuche ein kleineres Foto oder ein JPEG.');
   if(modal.open)closeSheet();toast(message)
@@ -49,43 +48,6 @@ function transaction(stores,mode,work){
     tx.onabort=()=>no(tx.error||new Error('Speicherfehler'));
     try{result=work(tx)}catch(e){tx.abort();no(e)}
   })
-}
-async function boot(){
-  try{
-    db=await new Promise((ok,no)=>{
-      const r=indexedDB.open('folio-scanner',1);
-      r.onupgradeneeded=()=>{r.result.createObjectStore('state');r.result.createObjectStore('images')};
-      r.onsuccess=()=>ok(r.result);r.onerror=r.onblocked=no
-    });
-    let s=await transaction('state','readonly',t=>t.objectStore('state').get('draft'));
-    if(s){draft=s.draft;title=s.title;filter=s.filter||'clean';nextChapter=s.nextChapter||null}
-  }catch{db=null;warn()}
-  home()
-}
-const originals=new Map();
-async function sourceOf(id){
-  if(originals.has(id))return originals.get(id);
-  const b=db&&await transaction('images','readonly',t=>t.objectStore('images').get(id));
-  if(!b)throw problem('Das Original fehlt. Versuche, das Foto erneut zu importieren.');
-  return new Blob([b],{type:'image/jpeg'})
-}
-let writing=Promise.resolve();
-function persist(add,remove){
-  const payload={draft:draft.slice(),title,filter,nextChapter};
-  if(add)originals.set(add.id,add.blob);
-  if(remove==='all')originals.clear();else if(remove)originals.delete(remove);
-  writing=writing.then(async()=>{
-    if(!db)return;
-    const bytes=add?await add.blob.arrayBuffer():null;
-    await transaction(['state','images'],'readwrite',tx=>{
-      const s=tx.objectStore('images');
-      if(remove==='all')s.clear();else if(remove)s.delete(remove);
-      if(add)s.put(bytes,add.id);
-      tx.objectStore('state').put(payload,'draft')
-    });
-    if(add)originals.delete(add.id)
-  }).catch(()=>{warn()});
-  return writing
 }
 function canvas(w=1,h=1){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
 function free(c){if(c)c.width=c.height=1}
@@ -107,23 +69,23 @@ async function decode(blob,limit=3900,turn=0){
     return scaled(img,limit,turn)
   }finally{URL.revokeObjectURL(u);img.removeAttribute('src')}
 }
-function detect(c){
-  let small=scaled(c,620);const d=detectBook(pixels(small));free(small);return d
+function detect(c,single=singlePage){
+  let small=scaled(c,620);const d=detectBook(pixels(small),single);free(small);return d
 }
 function imagePage(data,item,s,edge){
-  const out=warpPage(data,item.points,s?'right':'left',item.mode,edge);
+  const out=warpPage(data,item.points,item.single?'single':s?'right':'left',item.mode,edge);
   const c=canvas(out.width,out.height);c.getContext('2d').putImageData(new ImageData(out.data,out.width,out.height),0,0);return c
 }
 function miniatures(src,item){
   const small=scaled(src,1024),data=pixels(small);free(small);
-  return [0,1].map(s=>{const c=imagePage(data,item,s,365),u=c.toDataURL('image/jpeg',.83);free(c);return u})
+  return (item.single?[0]:[0,1]).map(s=>{const c=imagePage(data,item,s,365),u=c.toDataURL('image/jpeg',.83);free(c);return u})
 }
 async function addSpread(src){
   const {points,confidence}=detect(src),id=Date.now().toString(36)+Math.random().toString(36).slice(2);
-  const item={id,turn:0,points,confidence,mode:filter,keep:[true,true],reversed:false};
+  const item={id,turn:0,points,confidence,mode:filter,single:singlePage,keep:[true,!singlePage],reversed:false};
   item.thumbs=miniatures(src,item);
   const blob=await jpeg(src,.966);
-  if(nextChapter){rememberChapter({b:item,j:nextChapter.side},nextChapter.title);nextChapter=null}
+  if(nextChapter){rememberChapter({b:item,j:item.single?0:nextChapter.side},nextChapter.title);nextChapter=null}
   draft.push(item);await persist({id,blob});return item
 }
 async function importPhotos(files,example=false){
@@ -133,7 +95,7 @@ async function importPhotos(files,example=false){
     for(let i=0;i<files.length;i++){
       busy(files.length===1?'Buchränder erkennen …':'Foto '+(i+1)+' von '+files.length+' …');await nextFrame();
       let src;
-      try{src=example?makeBook(canvas(),true):await decode(files[i]);last=await addSpread(src)}
+      try{src=example?makeBook(canvas(),true,singlePage):await decode(files[i]);last=await addSpread(src)}
       catch(e){if(files.length===1)throw e;errors++}finally{free(src)}
     }
     if(files.length===1)await edit(last.id);else home();
@@ -143,11 +105,11 @@ async function importPhotos(files,example=false){
 function home(keepPos=false){
   if(editor){free(editor.src);editor=null}
   if(draft.length){review(keepPos);return}
-  screen('home','<section class="hero"><div class="illustration" aria-hidden="true"><div class="target"><canvas id="sample"></canvas><i></i><i></i><i></i><i></i><b></b></div></div>'+
-    '<div class="intro"><h1>Buch scannen</h1><p>Fotografiere beide Seiten auf einmal. Folio trennt sie und fasst alle Seiten in einer PDF zusammen.</p><div class="actions">'+
-    btn('live','Doppelseite scannen','camera','primary')+btn('photos','Fotos auswählen','photos','secondary')+btn('example','Mit Beispiel ausprobieren','play','tertiary')+'</div></div></section>');
+  screen('home','<section class="hero'+(singlePage?' one':'')+'"><div class="illustration" aria-hidden="true"><div class="target"><canvas id="sample"></canvas><i></i><i></i><i></i><i></i><b></b></div></div>'+
+    '<div class="intro"><h1>'+safeText(title||'Buch scannen')+'</h1><p>'+(singlePage?'Ein Foto ergibt eine PDF-Seite. Folio erkennt den äußeren Seitenrand.':'Folio trennt das aufgeschlagene Buch am Falz. Ein Foto ergibt zwei PDF-Seiten.')+'</p><div class="actions">'+layoutSwitch(singlePage)+
+    btn('live',singlePage?'Einzelseite scannen':'Doppelseite scannen','camera','primary')+btn('photos','Fotos auswählen','photos','secondary')+btn('example','Mit Beispiel ausprobieren','play','tertiary')+'</div></div></section>');
   if(nextChapter)$('.intro .actions').insertAdjacentHTML('beforebegin',btn('editPending','Nächste Aufnahme · '+safeText(nextChapter.title),'bookmark','pending'));
-  makeBook($('#sample'))
+  makeBook($('#sample'),false,singlePage)
 }
 function review(keepPos=false){
   let n=1;
@@ -155,9 +117,9 @@ function review(keepPos=false){
     const pair=(b.reversed?[1,0]:[0,1]).filter(j=>b.keep[j]).map(j=>chapterPageLabel(b,j,n++)).join('');
     return '<div class="scanrow" data-id="'+b.id+'"><div class="pair">'+pair+'</div><div class="bar">'+btn('edit','Zuschneiden','crop')+(b.confidence<.60?'<span class="warn">Prüfen</span>':'')+square('options','more','Aufnahme '+(i+1)+' bearbeiten')+'</div></div>'
   }).join('');
-  screen('review','<section class="review"><div class="bar"><h1>Dein Buch</h1>'+btn('reset','Neues Buch','','tertiary')+'</div>'+
+  screen('review','<section class="review"><div class="bar book-heading"><h1>'+safeText(title||'Dein Buch')+'</h1>'+square('renameCurrent','pen','Buchtitel ändern')+'</div><div class="bar library-status"><span id="savedState">'+(!db||storageFailed?'Nicht gespeichert':'Lokal gespeichert')+'</span>'+btn('newBook','Neues Buch','plus','tertiary')+'</div>'+
     '<p>'+amount(count())+' aus '+draft.length+(draft.length===1?' Aufnahme':' Aufnahmen')+' · Zum Prüfen auf eine Seite tippen.</p>'+chapterStrip()+
-    '<div class="list">'+rows+'</div><div class="dock">'+btn('photos','<span>Fotos</span>','photos','secondary','aria-label="Fotos hinzufügen"')+btn('live','<span>Scannen</span>','camera','secondary','aria-label="Weiter scannen"')+btn('pdf','PDF erstellen','doc','primary')+'</div></section>',keepPos)
+    '<div class="list">'+rows+'</div><div class="dock add-dock">'+layoutSwitch(singlePage)+btn('photos','<span>Fotos</span>','photos','secondary','aria-label="Fotos hinzufügen"')+btn('live','<span>Scannen</span>','camera','secondary','aria-label="Weiter scannen"')+btn('pdf','PDF erstellen','doc','primary')+'</div></section>',keepPos)
 }
 function options(id){
   const i=draft.findIndex(b=>b.id===id);

@@ -45,7 +45,7 @@ function showChapters(){
   const chapters=sections();
   sheet('Kapitel','<p>Jeder Titel wird ein Lesezeichen in der PDF. Tippe auf einen Titel, um ihn oder die Startseite zu ändern.</p>'+
     '<div class="chapter-list">'+chapters.map(s=>btn('markPage','<span><strong>'+safeText(s.title)+'</strong><small>'+rangeLabel(s)+'</small></span>','bookmark','chapter-row','data-start="'+s.start+'"')).join('')+
-    (nextChapter?btn('editPending','<span><strong>'+safeText(nextChapter.title)+'</strong><small>Nächste Aufnahme · '+(nextChapter.side?'rechts':'links')+'</small></span>','bookmark','chapter-row'):'')+
+    (nextChapter?btn('editPending','<span><strong>'+safeText(nextChapter.title)+'</strong><small>Nächste Aufnahme · '+(singlePage?'Einzelseite':nextChapter.side?'rechts':'links')+'</small></span>','bookmark','chapter-row'):'')+
     '</div><div class="actions">'+btn('addChapter','Kapitel anlegen','plus','primary')+btn('close','Fertig','','tertiary')+'</div>')
 }
 function chapterForm(requested){
@@ -67,9 +67,9 @@ function chapterForm(requested){
   editingChapter=name?current:-1;
   let opts=pages.map((p,i)=>{
     const lock=!!p.title&&i!==editingChapter;
-    return '<option value="'+i+'" '+(lock?'disabled':'')+'>Seite '+(i+1)+' · Aufnahme '+(p.spread+1)+' · '+(p.j?'rechts':'links')+(p.title?' · '+safeText(p.title):'')+'</option>'
+    return '<option value="'+i+'" '+(lock?'disabled':'')+'>Seite '+(i+1)+' · Aufnahme '+(p.spread+1)+' · '+(p.b.single?'Einzelseite':p.j?'rechts':'links')+(p.title?' · '+safeText(p.title):'')+'</option>'
   }).join('');
-  for(const j of [0,1])opts+='<option value="'+(pages.length+j)+'" '+(nextChapter&&editingChapter<pages.length?'disabled':'')+'>Nächste Aufnahme · '+(j?'rechts':'links')+'</option>';
+  for(const j of (singlePage?[0]:[0,1]))opts+='<option value="'+(pages.length+j)+'" '+(nextChapter&&editingChapter<pages.length?'disabled':'')+'>Nächste Aufnahme · '+(singlePage?'Einzelseite':j?'rechts':'links')+'</option>';
   sheet(name?'Kapitel bearbeiten':'Neues Kapitel',
     '<form id="chapterForm"><label for="chapterName">Titel</label><input id="chapterName" autocomplete="off" maxlength="96" required enterkeyhint="done">'+
     '<label for="chapterAt">Beginn</label><select id="chapterAt">'+opts+'</select>'+
@@ -82,7 +82,7 @@ function chapterForm(requested){
     const n=Number(select.value),p=pages[n],thumb=$('#chapterThumb');
     thumb.hidden=!p;
     if(p)thumb.src=p.b.thumbs[p.j];
-    $('#chapterNote').textContent=p?'Das Kapitel beginnt auf Seite '+(n+1)+' und endet vor dem nächsten Kapitel.':'Das Kapitel beginnt auf der '+(n===pages.length?'linken':'rechten')+' Seite des nächsten Fotos.'
+    $('#chapterNote').textContent=p?'Das Kapitel beginnt auf Seite '+(n+1)+' und endet vor dem nächsten Kapitel.':singlePage?'Das Kapitel beginnt mit dem nächsten Foto.':'Das Kapitel beginnt auf der '+(n===pages.length?'linken':'rechten')+' Seite des nächsten Fotos.'
   }
   select.onchange=update;update();
   input.oninput=()=>input.setCustomValidity('');
@@ -114,7 +114,7 @@ function showLiveChapter(){
   const target=$('#liveChapter');
   if(!target)return;
   const marks=sections();
-  target.textContent=nextChapter?(nextChapter.side?'Rechts':'Links')+' · '+nextChapter.title:marks.at(-1)?.title||'Kapitel';
+  target.textContent=nextChapter?(singlePage?'Nächste Seite':nextChapter.side?'Rechts':'Links')+' · '+nextChapter.title:marks.at(-1)?.title||'Kapitel';
   target.classList.toggle('queued',!!nextChapter)
 }
 function chapterAction(a,el){

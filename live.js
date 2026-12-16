@@ -1,5 +1,5 @@
 function cameraChoices(reason=''){
-  sheet('Foto aufnehmen','<p>'+(reason||'Die Live-Kamera steht hier nicht zur Verfügung. Mit der normalen Kamera kannst du jede Doppelseite einzeln fotografieren.')+'</p><div class="actions">'+
+  sheet('Foto aufnehmen','<p>'+(reason||'Die Live-Kamera steht hier nicht zur Verfügung. Mit der normalen Kamera kannst du jede Aufnahme einzeln fotografieren.')+'</p><div class="actions">'+
     btn('native-photo','Kamera öffnen','camera','primary')+btn('photos','Fotos auswählen','photos','secondary')+btn('live','Live-Kamera erneut versuchen','','tertiary')+'</div>')
 }
 function stopStream(s){s?.getTracks().forEach(t=>t.stop())}
@@ -56,9 +56,9 @@ async function openCamera(){
     btn('auto','Auto','','','aria-pressed="'+(pageMode==='auto')+'"')+btn('manual','Manuell','','','aria-pressed="'+(pageMode==='manual')+'"')+'</div>'+
     btn('flash','<span id="lightLabel">Auto</span>','flash','light-control','id="lightMode" disabled aria-label="Blitz"')+
     square('camhelp','help','Hilfe zur Kamera')+'</div><div class="viewer"><video muted playsinline autoplay></video><canvas id="guide"></canvas><div id="hint" role="status">Kamera starten …</div>'+btn('liveChapter','<span id="liveChapter">Kapitel</span>','bookmark','live-bookmark','aria-label="Kapitel für die nächste Aufnahme festlegen"')+'</div>'+
-    '<div class="captures">'+btn('systemcam','Einzelfoto','camera','')+
+    '<div class="captures">'+btn('liveLayout',liveFormat(),'','','id="layoutToggle" title="Aufnahmeformat wechseln"')+
     btn('snap','','','','id="snap" disabled aria-label="Jetzt auslösen"')+btn('finish','Fertig<small id="counter">'+amount(count())+'</small>','','finish')+'</div></section>');
-  const l=live={video:$('video'),gate:new ScanGate(),saving:false,paused:false};
+  const l=live={video:$('video'),gate:new ScanGate(),saving:false,paused:false,epoch:0};
   showLiveChapter();
   try{
     const nativeReady=await nativeStart(l);
@@ -99,28 +99,28 @@ function schedule(l,delay=70){
         l.lamp.observe(frame,time);showLight(l);
         if(l.lamp.settling){$('#hint').textContent='Licht anpassen …';schedule(l,110);return}
       }
-      if(l.worker)l.worker.postMessage({frame,time,size},[frame.data.buffer]);
+      if(l.worker)l.worker.postMessage({frame,time,size,single:singlePage,epoch:l.epoch},[frame.data.buffer]);
       else{
-        const d=detectBook(frame);
-        readMeter(l,{d,gate:l.gate.step(frame,d,time),size})
+        const d=detectBook(frame,singlePage);
+        readMeter(l,{d,epoch:l.epoch,gate:l.gate.step(frame,d,time),size})
       }
     }catch{if(live===l){$('#hint').textContent='Bitte manuell auslösen';schedule(l,500)}}
   },delay)
 }
-function readMeter(l,{d,gate,size}){
+function readMeter(l,{d,gate,size,epoch}){
   if(live!==l)return;
-  if(!canShoot(l)||modal.open||performance.now()<l.resumeAt||liveSize(l).some((n,i)=>n!==size[i])){schedule(l);return}
+  if(epoch!==l.epoch||!canShoot(l)||modal.open||performance.now()<l.resumeAt||liveSize(l).some((n,i)=>n!==size[i])){schedule(l);return}
   const o=$('#guide'),g=o.getContext('2d');
   const scale=Math.min(1,1050/Math.max(...size));
   const width=Math.round(scale*size[0]),height=Math.round(scale*size[1]);
   if(o.width!==width||o.height!==height){o.width=width;o.height=height}
   else g.clearRect(0,0,width,height);
-  if(d.confidence>=.45)outline(g,d.points,o.width,o.height);
+  if(d.confidence>=.45)outline(g,d.points,o.width,o.height,0,0,false,singlePage);
   const auto=pageMode==='auto';
   const darkFlash=gate.hint==='Mehr Licht aufs Buch'&&lightKind(l)==='flash'&&flashChoice!=='off';
   const hint=auto?gate.hint:'Für ein Foto auslösen';
   $('#hint').textContent=(auto&&darkFlash)?'Zu dunkel für Automatik · selbst auslösen':
-    (auto&&size[0]<size[1]&&!gate.ready&&gate.progress===0&&d.confidence<.60)?'iPhone quer halten':hint;
+    (auto&&!singlePage&&size[0]<size[1]&&!gate.ready&&gate.progress===0&&d.confidence<.60)?'iPhone quer halten':singlePage?hint.replace('Buch vor','Seite vor'):hint;
   $('#snap').style.setProperty('--progress',auto?gate.progress*100+'%':'0%');
   if(auto&&gate.ready){takeLive().catch(failure);return}
   schedule(l)
@@ -128,7 +128,7 @@ function readMeter(l,{d,gate,size}){
 async function takeLive(){
   const l=live;
   if(!l||!canShoot(l)||modal.open)return;
-  l.saving=true;showLight(l);$('#snap').disabled=true;$('#hint').textContent='Aufnahme …';
+  l.saving=true;$('#layoutToggle').disabled=true;showLight(l);$('#snap').disabled=true;$('#hint').textContent='Aufnahme …';
   const viewer=$('.viewer');viewer.classList.add('shot');
   l.worker?.postMessage('stop');l.gate.captured();
   let src;
@@ -150,7 +150,7 @@ async function takeLive(){
     }
   }
   finally{
-    free(src);l.saving=false;showLight(l);viewer.classList.remove('shot');$('#snap').disabled=false;
+    free(src);l.saving=false;$('#layoutToggle').disabled=false;showLight(l);viewer.classList.remove('shot');$('#snap').disabled=false;
     if(l.leave)finishCamera();else schedule(l,420)
   }
 }

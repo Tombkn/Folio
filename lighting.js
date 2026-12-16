@@ -24,7 +24,7 @@ function lightDialog(){
   if(!live||live.saving)return;
   const kind=lightKind(live);
   if(kind==='none'){
-    sheet('Blitz nicht verfügbar','<p>Diese Kamera stellt Folio keine Lichtsteuerung zur Verfügung. Verwende „Einzelfoto“ und wähle den Blitz in der Kamera-App, sofern verfügbar.</p><div class="actions">'+btn('close','Zurück zur Kamera','','primary')+'</div>');
+    sheet('Blitz nicht verfügbar','<p>Diese Kamera stellt Folio keine Lichtsteuerung zur Verfügung. Verwende „Systemkamera öffnen“ unter Hilfe und wähle den Blitz in der Kamera-App, sofern verfügbar.</p><div class="actions">'+btn('close','Zurück zur Kamera','','primary')+'</div>');
     return
   }
   const torch=kind==='torch';

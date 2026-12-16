@@ -1,6 +1,6 @@
 // Geometry of a horizontal spread. Coordinates are fractions of the upright photo.
 // The two half-page points are samples on each edge, not Bezier control points.
-globalThis.detectBook = function detectBook({width, height, data}) {
+globalThis.detectBook = function detectBook({width, height, data},single=false) {
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const flat = {points:[[0,0],[.25,0],[.5,0],[.75,0],[1,0],
                         [0,1],[.25,1],[.5,1],[.75,1],[1,1],[0,.5],[.5,.5],[1,.5]], confidence:0};
@@ -107,6 +107,34 @@ globalThis.detectBook = function detectBook({width, height, data}) {
   const midX=y=>(L.at(y)+R.at(y))*.5;
   const spread=R.at(H/2)-L.at(H/2);
   if (spread<W*.34) return flat;
+
+  if(single){
+    // Use all four outside edges without searching text columns for a seam.
+    // Keep two quarter points per edge only for the stability sampler.
+    const left=L.at(H/2),right=R.at(H/2);
+    const top=border(true,false,left+.04*spread,right-.04*spread,true);
+    const bottom=border(true,true,left+.04*spread,right-.04*spread,true);
+    const edges=[L,R,top,bottom];
+    const pts=[];
+    for(const edge of [top,bottom]){
+      let x1=left,x2=right;
+      for(let i=0;i<5;i++){
+        x1=L.at(edge.at(x1));x2=R.at(edge.at(x2))
+      }
+      if(x2-x1<.3*W)return flat;
+      for(let i=0;i<5;i++){
+        const x=x1+(x2-x1)*i/4;
+        pts.push([x/W,edge.at(x)/H])
+      }
+    }
+    for(let i=0;i<5;i++)if(pts[5+i][1]-pts[i][1]<.28)return flat;
+    for(const i of [0,2,4]){
+      const y=(pts[i][1]+pts[5+i][1])/2;
+      pts.push([(i===0?L.at(y*H):i===4?R.at(y*H):midX(y*H))/W,y])
+    }
+    const confidence=edges.reduce((s,e)=>s+e.quality,0)/4;
+    return {points:pts,confidence:edges.some(e=>e.quality<=.30)?Math.min(.5,confidence):confidence}
+  }
 
   // A gutter is a narrow persistent valley between lighter patches.
   // A weak valley falls back to the geometric middle of the visible book.

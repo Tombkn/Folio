@@ -1,5 +1,5 @@
 // Deterministic two-page test target. The two pages are curved independently.
-function makeBook(canvas,large=false) {
+function makeBook(canvas,large=false,single=false) {
   const scale=large?2:1, W=1100,H=780;
   canvas.width=W*scale; canvas.height=H*scale;
   const g=canvas.getContext('2d'); g.scale(scale,scale);
@@ -84,6 +84,15 @@ function makeBook(canvas,large=false) {
       }
     }
     type(left?'24':'25',240,612,16);
+  }
+  if(single){
+    printPage(!large);
+    canvas.width=560*scale;canvas.height=722*scale;
+    g.scale(scale,scale);
+    if(large){g.fillStyle='#435752';g.fillRect(0,0,560,722)}
+    g.fillStyle='#184b3e';g.fillRect(36,38,489,652);
+    g.drawImage(page,40,40,480,642);page.width=page.height=1;
+    return canvas
   }
   // Cover and individual leaves
   g.fillStyle='#184b3e';g.beginPath();g.roundRect(44,63,1012,683,13);g.fill();

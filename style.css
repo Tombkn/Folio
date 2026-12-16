@@ -172,3 +172,89 @@ dialog .flash-buttons button{padding:9px 5px;min-height:48px;gap:4px}
 .live .switch button{min-width:0;padding-inline:5px}
 @media(max-width:400px){.live .bar{gap:3px}.live .switch button{font-size:.845rem;padding-inline:2px}.live .light-control{padding:7px;min-width:68px;font-size:.88rem}}
 @media(max-width:342px){.live .switch button{font-size:.80rem}.live .bar .square{min-width:37px;padding:8px}.live .light-control{min-width:59px;font-size:.8rem;padding:4px}}
+
+/* Capture layout and local library */
+header .brand{margin-right:auto}
+header .pill{gap:7px}
+body[data-screen=edit] #shelfBtn{display:none}
+#shelfBtn{color:var(--deep);background:#e2f1e8;border-color:#cfe6da}
+.format{background:#e0eae4;padding:4px;gap:3px;max-width:100%;margin-inline:auto}
+.format button{min-width:0;padding:9px 5px;flex:1 1 0;min-height:42px}
+.format button[aria-pressed=true]{color:var(--green)}
+.intro .format{margin-block:0 6px}
+.intro h1,.book-heading h1{overflow-wrap:anywhere}
+.intro h1{font-size:clamp(2.4rem,4.7vw,4.1rem)}
+.hero.one .target{width:42%}
+.hero.one .target b{display:none}
+.hero.one .target i{width:17%;height:11%;top:-2%}
+.hero.one .target i:nth-of-type(3),.hero.one .target i:nth-of-type(4){top:auto;bottom:-2%}
+.book-heading{justify-content:flex-start;gap:10px}
+.book-heading h1{font-size:clamp(1.95rem,4vw,2.7rem);word-break:break-word}
+.book-heading .square{color:var(--green)}
+.library-status{min-height:44px;gap:4px;color:var(--muted);font-size:.875rem}
+.library-status .tertiary{padding-inline:3px;font-size:.94rem;gap:5px}
+.library-status + p{margin-top:0}
+.review .add-dock{flex-wrap:wrap;gap:9px}
+.review .add-dock .format{flex:1 0 295px;margin-left:0;max-width:365px}
+.review .add-dock .primary{max-width:none}
+.edit .format{margin-top:12px}
+.edit .workarea{margin-top:10px}
+#layoutToggle{color:#cbf5df;gap:6px;max-width:100%;font-size:.85rem;padding-inline:0}
+#layoutToggle svg{font-size:1.28rem}
+.books{display:grid;gap:10px;overflow:auto;max-height:47svh;margin-top:18px}
+.book-row{display:flex;align-items:center;background:white;border-radius:16px;border:1px solid var(--line);min-width:0}
+.book-row.active{background:#e6f4ea;border-color:#b0d7c2}
+.book-open{justify-content:flex-start;min-width:0;flex:1;gap:14px;text-align:left;padding:12px}
+.book-open img,.blank-cover{width:50px;height:66px;flex:none;border-radius:3px 6px 6px 3px;box-shadow:0 2px 6px #0e312025;object-fit:cover;background:var(--mint)}
+.blank-cover{display:grid;place-items:center;color:var(--green)}
+.book-open>span:last-child{display:grid;gap:6px;overflow-wrap:anywhere;min-width:0}
+.book-open strong{font:500 1.24rem/1.18 Georgia,serif;letter-spacing:-.02em}
+.book-open small{font-weight:400;color:var(--muted);font-size:.86rem}
+.book-row.active small{color:var(--deep);font-weight:600}
+.book-row .square{margin-right:4px}
+#modalHeading,dialog p{overflow-wrap:anywhere}
+@media(max-width:850px){
+  header{gap:8px}
+  .hero.one .target{width:39%}
+  .hero{gap:clamp(18px,3svh,32px);padding-top:clamp(16px,3svh,35px)}
+  .intro p{margin:11px auto 18px}
+  .intro h1{font-size:clamp(2.2rem,9.3vw,3rem)}
+  .review .add-dock .format{flex:0 0 100%;max-width:100%;width:100%}
+}
+@media(max-width:480px){
+  #shell{padding-inline:max(4.5%,env(safe-area-inset-left)) max(4.5%,env(safe-area-inset-right))}
+  .review .add-dock{padding-top:6px}
+  .review{padding-top:18px}
+  .format button{font-size:.89rem;gap:5px}
+  .format button svg{width:18px;height:18px}
+  .book-open strong{font-size:1.15rem}
+  .workarea #picture{max-height:38svh}
+  .edit .switch button{min-height:38px}
+  .intro h1{font-size:clamp(2.1rem,9.8vw,2.65rem)}
+  .library-status{font-size:.82rem}
+}
+@media(max-width:370px){
+  header .pill{font-size:.82rem;padding-inline:10px}
+  .brand{font-size:1.7rem;gap:6px}
+  .brand .mark{width:28px}
+  .format button{font-size:.82rem}
+  #layoutToggle{font-size:.76rem}
+  .library-status .tertiary{font-size:.84rem}
+}
+@media(max-height:730px) and (max-width:850px){
+  .hero.one .target{width:min(38%,17svh)}
+  .hero{padding-top:12px;gap:14px}
+  .illustration{max-height:26svh}
+  .target{width:min(72%,29svh)}
+  .intro p{font-size:.95rem;margin-bottom:12px}
+  .intro .format{margin-bottom:3px}
+}
+@media(orientation:landscape) and (max-height:560px){
+  .review .add-dock .format{flex:1 1 255px;width:auto;max-width:340px}
+  .review .add-dock .secondary span{display:none}
+  .review .add-dock .primary{padding-inline:12px}
+  .review .add-dock{gap:6px}
+  .edit .format{margin-top:5px}
+  .edit .workarea{min-height:0}
+  .edit .dock{position:static}
+}

@@ -10,6 +10,9 @@
   // adds a quadratic displacement perpendicular to its edge. Moving a handle
   // along a straight edge therefore cannot undo perspective correction.
   function geometry(p, side) {
+    // Map a full page onto the same projective surface as one book half.
+    // The top/bottom midpoints describe curvature, never a dividing line.
+    if(side==='single')p=[p[0],p[2],p[4],null,null,p[5],p[7],p[9],null,null,p[10],p[12]];
     const j = side === 'right' ? 2 : 0;
     function point(i, fallback) {
       const a = p && p[i];
@@ -28,7 +31,7 @@
     // Keep the entire half visible instead of sampling through a pole.
     let weight = 1;
     if (!(det < -1e-6 && g > -0.94 && h > -0.94 && k > 0.06 && k < 18)) {
-      a = [j/4,0]; b = [j/4+0.5,0]; c = [j/4,1]; d = [j/4+0.5,1];
+      a = [j/4,0]; b = [side==='single'?1:j/4+0.5,0]; c = [j/4,1]; d = [side==='single'?1:j/4+0.5,1];
       g = h = 0; k = 1; weight = 0;
     }
     function normal(A,B,index,startWeight,endWeight) {

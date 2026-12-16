@@ -14,7 +14,7 @@ async function dispatch(el){
       if(modal.open)closeSheet();$(a==='photos'?'#photos':'#camera').click();break;
     case 'systemcam':
       if(live.saving){toast('Bitte warte, bis die Aufnahme fertig ist.');return}
-      finishCamera();$('#camera').click();break;
+      if(modal.open)closeSheet();finishCamera();$('#camera').click();break;
     case 'snap':await takeLive();break;
     case 'flash':lightDialog();break;
     case 'setFlash':await setFlash(el.dataset.choice);break;
@@ -22,7 +22,7 @@ async function dispatch(el){
     case 'auto':case 'manual':
       pageMode=a;for(const e of document.querySelectorAll('.live .switch button'))e.setAttribute('aria-pressed',String(e===el));break;
     case 'camhelp':
-      sheet('Kamera','<p>Lege das Buch auf einen dunklen Untergrund. Halte das iPhone waagerecht darüber. Zeige alle Ecken und vermeide Schatten am Falz.</p><p>„Auto“ wartet auf ein ruhiges, scharfes Bild. Blättere erst nach der Bestätigung um. Bleibt die Erkennung aus, kannst du jederzeit selbst auslösen.</p><p>„Einzelfoto“ öffnet die normale Kamera für eine separate Aufnahme. Das kann bei kleiner Schrift eine höhere Auflösung liefern.</p><div class="actions">'+btn('close','Weiter scannen','camera','primary')+'</div>');break;
+      sheet('Kamera','<p>Lege das Buch auf einen dunklen Untergrund. Halte das iPhone waagerecht darüber. Zeige alle Ecken und vermeide Schatten am Falz.</p><p>„Auto“ wartet auf ein ruhiges, scharfes Bild. Blättere erst nach der Bestätigung um. Bleibt die Erkennung aus, kannst du jederzeit selbst auslösen.</p><p>Unten links wechselst du zwischen Einzel- und Doppelseiten. Die Systemkamera kann bei kleiner Schrift eine höhere Auflösung liefern.</p><div class="actions">'+btn('close','Weiter scannen','camera','primary')+btn('systemcam','Systemkamera öffnen','camera','secondary')+'</div>');break;
     case 'example':await importPhotos([1],true);break;
     case 'options':options(id);break;
     case 'move-up':case 'move-down':{
@@ -34,10 +34,17 @@ async function dispatch(el){
       ask('Aufnahme löschen?','Das Foto, die dazugehörigen Seiten und ihre Kapitelmarken werden aus dem Entwurf entfernt.','Aufnahme löschen',()=>{
         if(idx>=0){draft.splice(idx,1);persist(null,id);home(true)}
       });break;
-    case 'reset':
-      ask('Neues Buch beginnen?','Der aktuelle Entwurf mit '+amount(count())+' wird gelöscht. Sichere zuerst deine PDF.','Entwurf löschen',()=>{
-        draft=[];nextChapter=null;title='';filter='clean';persist(null,'all');home()
-      });break;
+    case 'shelf':await shelf();break;
+    case 'newBook':await bookDialog('create');break;
+    case 'renameCurrent':await bookDialog('rename',bookId);break;
+    case 'layout':changeLayout(el.dataset.single==='true');break;
+    case 'liveLayout':changeLayout(!singlePage);break;
+    case 'openBook':case 'bookMenu':case 'renameBook':case 'deleteBook':{
+      const key=el.closest('[data-book]').dataset.book;
+      if(a==='openBook')await switchBook(key);
+      else await bookDialog(({bookMenu:'options',renameBook:'rename',deleteBook:'delete'})[a],key);
+      break
+    }
     case 'edit':if(modal.open)closeSheet();await edit(id);break;
     case 'cancel':{const y=editor.scroll;home();window.scrollTo(0,y);break}
     case 'save':case 'next':await saveEdit(a==='next');break;
@@ -47,7 +54,7 @@ async function dispatch(el){
       if(a==='rotate'){
         b.turn=(b.turn+1)%4;const old=editor.src;editor.src=scaled(old,1900,1);free(old);
       }
-      Object.assign(b,detect(editor.src));editView('crop');break
+      if(a==='rotate')delete b.alternate;Object.assign(b,detect(editor.src,!!b.single));editView('crop');break
     }
     case 'filter':b.mode=el.dataset.mode;editView('preview');break;
     case 'swap':b.reversed=!b.reversed;editView('preview');break;

@@ -6,7 +6,7 @@ function pdfDialog(){
     (list.length?'<label for="scope">Auswahl</label><select id="scope"><option value="-1">Ganzes Buch · '+amount(pages.length)+'</option>'+opts+'</select>':'')+
     '<p id="exportSummary"></p><label for="filename">Dateiname</label><input id="filename" maxlength="96" autocomplete="off" placeholder="Buchscan"><div class="actions">'+btn('make','PDF erstellen','doc','primary')+btn('close','Abbrechen','','tertiary')+'</div>');
   const input=$('#filename'),scope=$('#scope');
-  const bookName=title||'Buchscan '+new Date().toLocaleDateString('de-DE');
+  const bookName=pdfName||title||'Buchscan '+new Date().toLocaleDateString('de-DE');
   function update(){
     const part=scope?list[Number(scope.value)]:null;
     input.value=part?(bookName+' – '+part.title).slice(0,96):bookName;
@@ -24,7 +24,7 @@ async function renderPDF(){
   const items=selection?all.slice(selection.start,selection.end):all;
   const bookmarks=items.flatMap((p,i)=>p.title?[{start:i,title:p.title}]:[]);
   const name=saveName($('#filename').value);
-  if(!selection){title=name;persist()}
+  if(!selection){pdfName=name;persist()}
   closeSheet();
   const pages=[];
   let previous=null,data;

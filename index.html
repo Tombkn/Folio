@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#f8faf6">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Folio">
-  <meta name="description" content="Doppelseiten erfassen, einzeln prüfen und gesammelt als PDF sichern.">
+  <meta name="description" content="Einzel- und Doppelseiten erfassen, einzeln prüfen und gesammelt als PDF sichern.">
   <link rel="apple-touch-icon" href="./icon.png">
   <link rel="icon" href="./icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -26,6 +26,8 @@
   <script defer src="./app.js"></script>
   <script defer src="./chapters.js"></script>
   <script defer src="./export.js"></script>
+  <script defer src="./books.js"></script>
+  <script defer src="./layout.js"></script>
   <script defer src="./actions.js"></script>
 </head>
 <body>
@@ -36,6 +38,9 @@
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M2 6a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Zm0 4h20"/></symbol>
     <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3.5 6.8h3l1.9-3h7.2l1.9 3h3A1.5 1.5 0 0 1 22 8.3v10.2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.3a1.5 1.5 0 0 1 1.5-1.5Z"/><circle cx="12" cy="13" r="4.3"/></symbol>
     <symbol id="i-photos" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3.3 17 4.2-4.1 3.2 3.1 5.7-5.8 4.6 4.6"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15"/></symbol>
+    <symbol id="i-shelf" viewBox="0 0 24 24"><path d="M3 4v16h4V4H3Zm7-1v17h4V3h-4Zm7 2 4 14M3 16h4m3-9h4"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 24 24"><path d="m3 21 5-1L21 7l-4-4L4 16ZM14 6l4 4"/></symbol>
     <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9a2.8 2.8 0 1 1 4.6 2.3c-.9.7-1.9.9-1.9 2.5M12 17v.1"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
@@ -54,6 +59,7 @@
   <div id="shell">
     <header>
       <div class="brand"><svg class="mark" viewBox="0 0 47 40" fill="currentColor" aria-hidden="true"><path d="M1 7c7 .1 14 2.4 20.5 7.3v23C15 32.7 8 30.5 1 30Zm45 0c-7 .1-14 2.4-20.5 7.3v23C32 32.7 39 30.5 46 30Z"/><path d="M9 .8q8 .7 14.5 7 6.5-6.3 14.5-7v4Q29 7 23.5 12 18 7 9 4.8Z"/></svg>Folio</div>
+      <button class="pill" id="shelfBtn" data-act="shelf" disabled><svg><use href="#i-shelf"/></svg>Bücher</button>
       <button class="pill" data-act="help"><svg><use href="#i-help"/></svg>Hilfe</button>
     </header>
     <div id="notice" role="status" hidden></div>
