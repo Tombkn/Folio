@@ -1,6 +1,8 @@
 function outline(g,pts,w,h,x0=0,y0=0,editMode=false,single=false){
+  const grids=single?{single:makeBookGrid(pts,'single')}:
+    {left:makeBookGrid(pts,'left'),right:makeBookGrid(pts,'right')};
   const pt=(side,u,v)=>{
-    const [x,y]=bookGrid(pts,side,u,v);g.lineTo(x0+x*w,y0+y*h)
+    const [x,y]=grids[side](u,v);g.lineTo(x0+x*w,y0+y*h)
   };
   g.save();g.lineWidth=editMode?2:Math.max(2,w/340);g.strokeStyle='#38fac0';g.shadowColor='#063120';g.shadowBlur=3;
   g.beginPath();

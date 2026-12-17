@@ -74,18 +74,28 @@ async function decode(blob,limit=3900,turn=0){
     return scaled(img,limit,turn)
   }finally{URL.revokeObjectURL(u);img.removeAttribute('src')}
 }
+function scaledPixels(src,edge){
+  const small=scaled(src,edge);
+  try{return pixels(small)}finally{free(small)}
+}
 function detect(c,single=singlePage){
-  let small=scaled(c,620);const d=detectBook(pixels(small),single);free(small);return d
+  return detectBook(scaledPixels(c,620),single)
 }
-function miniatures(src,item){
-  const small=scaled(src,1024),data=pixels(small);free(small);
-  return (item.single?[0]:[0,1]).map(s=>{const c=imagePage(data,item,s,365),u=c.toDataURL('image/jpeg',.83);free(c);return u})
+function miniatures(src,item,data=scaledPixels(src,1024)){
+  return (item.single?[0]:[0,1]).map(s=>{
+    const c=imagePage(data,item,s,365);
+    try{return c.toDataURL('image/jpeg',.83)}finally{free(c)}
+  })
 }
-async function addSpread(src,found=detect(src)){
+async function addSpread(src,found=detect(src),detailFrame){
   const {points,confidence}=found,id=Date.now().toString(36)+Math.random().toString(36).slice(2);
   const item={id,turn:0,points,confidence,mode:filter,single:singlePage,keep:[true,!singlePage],reversed:false};
-  item.thumbs=miniatures(src,item);
-  const blob=await jpeg(src,.966);
+  // Encode the full still while rendering thumbnails from the analysis frame.
+  const [blob,thumbs]=await Promise.all([
+    jpeg(src,.966),
+    Promise.resolve().then(()=>miniatures(src,item,detailFrame))
+  ]);
+  item.thumbs=thumbs;
   if(nextChapter){rememberChapter({b:item,j:item.single?0:nextChapter.side},nextChapter.title);nextChapter=null}
   draft.push(item);await persist({id,blob});return item
 }

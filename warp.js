@@ -82,9 +82,11 @@
     return {at, column, row, g};
   }
 
-  globalThis.bookGrid = function bookGrid(points,side,u,v) {
-    return geometry(points,side).at(unit(+u||0),unit(+v||0)).map(unit);
+  globalThis.makeBookGrid = function makeBookGrid(points,side) {
+    const surface=geometry(points,side);
+    return (u,v)=>surface.at(unit(+u||0),unit(+v||0)).map(unit);
   };
+  globalThis.bookGrid = (points,side,u,v)=>makeBookGrid(points,side)(u,v);
 
   // Robust local white estimate. A high quantile ignores most ink, unlike a
   // mean, and a smoothed coarse grid avoids a full-size illumination buffer.
