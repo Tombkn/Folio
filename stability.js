@@ -11,31 +11,62 @@ function installScanGate(){
     hold:'Ruhig halten',
     turn:'Bitte umblättern'
   };
-  function sample({width:w,height:h,data},d,t) {
+  function grayFrame({width:w,height:h,data},d,t) {
     const gray=new Uint8Array(w*h);
     for(let i=0,k=0;i<gray.length;i++,k+=4) gray[i]=(data[k]+2*data[k+1]+data[k+2])>>2;
-    const p=d.points;
-    let light=0,count=0;
-    const edge=[0,0],lap=[0,0],detail=[0,0],area=[0,0];
-    // Focus is a ratio of high to medium frequency detail inside the book.
-    // Ignore exterior edges so a crisp desk edge cannot mask blurred text.
-    const x0=clamp(Math.round(w*(Math.max(p[0][0],p[5][0])+.055)),2,w-3);
-    const x1=clamp(Math.round(w*(Math.min(p[4][0],p[9][0])-.055)),2,w-3);
-    const y0=clamp(Math.round(h*(Math.max(p[0][1],p[2][1],p[4][1])+.04)),2,h-3);
-    const y1=clamp(Math.round(h*(Math.min(p[5][1],p[7][1],p[9][1])-.04)),2,h-3);
-    for(let y=y0;y<y1;y++) for(let x=x0;x<x1;x++) {
-      const i=y*w+x, v=gray[i], a=gray[i-1], b=gray[i+1], c=gray[i-w], e=gray[i+w];
-      count++; light+=v;
-      const g=Math.abs(a-b)+Math.abs(c-e);
-      const side=x<w*p[11][0]?0:1;area[side]++;
-      if(g>22) {edge[side]+=g;lap[side]+=Math.abs(4*v-a-b-c-e);detail[side]++;}
+    return {gray,w,h,t,p:d.points};
+  }
+  function sample(image,d,t) {
+    if(d?.points?.length!==13)return null;
+    const f=grayFrame(image,d,t),{p,gray,w,h}=f;
+    // Measure six horizontal bands on each side of the book. A sharp title
+    // or illustration should not mask soft print at the other end of a page.
+    const x0=clamp(Math.round(w*(Math.max(p[0][0],p[5][0])+.055)),8,w-9);
+    const x1=clamp(Math.round(w*(Math.min(p[4][0],p[9][0])-.055)),8,w-9);
+    const y0=clamp(Math.round(h*(Math.max(p[0][1],p[2][1],p[4][1])+.04)),8,h-9);
+    const y1=clamp(Math.round(h*(Math.min(p[5][1],p[7][1],p[9][1])-.04)),8,h-9);
+    const middle=clamp(Math.round(w*p[11][0]),x0,x1);
+    const stride=Math.max(w,h)>=640?2:1;
+    let light=0,count=0,detail=0,sharp=Infinity;
+    for(let band=0;band<6;band++){
+      const top=y0+Math.round((y1-y0)*band/6),bottom=y0+Math.round((y1-y0)*(band+1)/6);
+      for(const [left,right] of [[x0,middle],[middle,x1]]){
+        let edges=0,lap=0,texture=0,coarseInk=0,area=0;
+        for(let y=top;y<bottom;y+=stride){
+          // Stagger the grid across rows to sample narrow character strokes.
+          const start=left+(stride===2?(y>>1)&1:0);
+          for(let x=start;x<right;x+=stride){
+            const i=y*w+x,v=gray[i],a=gray[i-1],b=gray[i+1],c=gray[i-w],e=gray[i+w];
+            area++;light+=v;
+            const gradient=Math.abs(a-b)+Math.abs(c-e);
+            // Faint ink can still form a valley at a coarser scale after its
+            // fine edges disappear. A smooth paper shadow lacks two rims.
+            if(Math.min(gray[i-8*w],gray[i+8*w])-v>10||
+               Math.min(gray[i-8],gray[i+8])-v>10)coarseInk++;
+            if(gradient>22){
+              edges+=gradient;lap+=Math.abs(4*v-a-b-c-e);texture++;
+            }
+          }
+        }
+        // A region with coarse ink but almost no fine edges is defocused.
+        if(texture>area*.013)sharp=Math.min(sharp,lap/edges);
+        else if(coarseInk>area*.035)sharp=0;
+        detail+=texture;count+=area;
+      }
     }
-    // One sharp illustration cannot vouch for the opposite page.
-    // A genuinely blank half has no text edges to measure.
-    let sharp=Infinity;
-    for(let i=0;i<2;i++)if(detail[i]>area[i]*.013)sharp=Math.min(sharp,lap[i]/(edge[i]||1));
-    return {gray,w,h,t,p,light:light/(count||1),sharp:Number.isFinite(sharp)?sharp:0,
-      detail:(detail[0]+detail[1])/(count||1)};
+    f.light=light/(count||1);
+    f.sharp=Number.isFinite(sharp)?sharp:0;
+    f.focused=f.sharp>=.52&&detail/(count||1)>=.012;
+    return f;
+  }
+  function captureHint(f,detection){
+    if(!f)return hints.book;
+    if(f.light<76)return hints.light;
+    if(!(detection.confidence>=.60))return hints.book;
+    const p=f.p;
+    if([0,2,4,5,7,9].some(i=>p[i].some(x=>x<=.001||x>=.999)))return hints.edge;
+    if(p[12][0]-p[10][0]<.5||p[7][1]-p[2][1]<.37)return hints.fill;
+    return f.focused?null:hints.focus;
   }
   function moved(f,ref) {
     if(ref.w!==f.w||ref.h!==f.h) return true;
@@ -144,7 +175,11 @@ function installScanGate(){
   }
   globalThis.ScanGate=class ScanGate {
     static locate(frame,single){return detectBook(reduced(frame),single)}
-    static signature(frame,detection){return fingerprint(sample(frame,detection,0))}
+    static signature(frame,detection){return fingerprint(grayFrame(frame,detection,0))}
+    static assess(frame,detection){
+      const f=sample(frame,detection,0),hint=captureHint(f,detection);
+      return {hint,signature:hint?null:fingerprint(f)}
+    }
     static matches(a,b){return matches(a,b)}
     constructor(){this.reset()}
     reset() {
@@ -157,27 +192,24 @@ function installScanGate(){
       this.previewLock=preview&&this.last?fingerprint(this.last):null;
       this.lock=signature||(this.last?fingerprint(this.last):null);
       this.anchor=this.candidate=null;this.frames=0;this.turnSeen=false;
-      this.readyAt=time+1100;this.nextCheck=0
+      this.readyAt=time+450;this.nextCheck=0
     }
     step(imageData,detection,timestampMs) {
       const wait=hint=>({ready:false,progress:0,hint});
       const stop=hint=>{this.anchor=this.candidate=null;this.frames=0;return wait(hint)};
-      if(!detection?.points||detection.points.length!==13)return stop(hints.book);
-      const f=sample(imageData,detection,timestampMs),prev=this.last,p=f.p;
+      const f=sample(imageData,detection,timestampMs),prev=this.last;
+      if(!f)return stop(hints.book);
       this.last=f;
       const changed=prev&&moved(f,prev);
       if(this.lock&&(changed||detection.confidence<.45))this.turnSeen=true;
-      if(f.light<76)return stop(hints.light);
-      if(!(detection.confidence>=.60))return stop(hints.book);
-      if([0,2,4,5,7,9].some(i=>p[i].some(x=>x<=.001||x>=.999)))return stop(hints.edge);
-      if(p[12][0]-p[10][0]<.5||p[7][1]-p[2][1]<.37)return stop(hints.fill);
-      if(f.sharp<.52||f.detail<.012)return stop(hints.focus);
-      if(!this.anchor||!prev||f.t<=prev.t||f.t-prev.t>600||changed||moved(f,this.anchor)){
+      const hint=captureHint(f,detection);
+      if(hint)return stop(hint);
+      if(!this.anchor||!prev||f.t<=prev.t||f.t-prev.t>600||changed||(this.anchor!==prev&&moved(f,this.anchor))){
         this.anchor=f;this.frames=1;this.candidate=null;this.nextCheck=0
       }else this.frames++;
       const elapsed=f.t-this.anchor.t;
       if(this.lock){
-        if(elapsed<180||f.t<this.nextCheck||f.t<this.readyAt-250)return wait(hints.turn);
+        if(elapsed<140||f.t<this.nextCheck||f.t<this.readyAt-160)return wait(hints.turn);
         const digest=fingerprint(f);
         if(matches(this.lock,digest)||matches(this.previewLock,digest)){
           this.nextCheck=f.t+320;this.candidate=null;this.turnSeen=false;
@@ -189,13 +221,13 @@ function installScanGate(){
         // A transient hand, an exposure change or an old worker reply must
         // not release the shutter. Confirm the new print in another frame.
         if(!this.candidate||!matches(this.candidate,digest)){
-          this.candidate=digest;this.nextCheck=f.t+145;
+          this.candidate=digest;this.nextCheck=f.t+100;
           return wait(hints.hold)
         }
         if(f.t<this.readyAt)return wait(hints.hold)
       }
-      const hold=f.sharp>=.68?420:560;
-      const progress=clamp(Math.min(elapsed/hold,(this.frames-1)/3),0,1);
+      const crisp=f.sharp>=.68;
+      const progress=clamp(Math.min(elapsed/(crisp?220:380),(this.frames-1)/(crisp?2:3)),0,1);
       return {ready:progress>=1,progress,hint:progress>=1?'Aufnahme':hints.hold}
     }
   };

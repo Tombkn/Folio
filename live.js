@@ -9,7 +9,7 @@ function finishCamera(){
   clearTimeout(live.timer);clearTimeout(live.shutterTimer);live.worker?.terminate();
   if(live.workerURL)URL.revokeObjectURL(live.workerURL);
   releaseNative(live);live.lamp?.close();
-  stopStream(live.stream);
+  stopStream(live.stream);free(live.meterCanvas);
   live.video.srcObject=null;live=null;home()
 }
 function hideCamera(){
@@ -30,13 +30,6 @@ async function textFocus(track){
     await track.applyConstraints({...constraints,advanced:[...advanced,{focusMode:'continuous'}]})
   }catch{}
 }
-function signatureOf(src,single,detection){
-  const c=scaled(src,960);
-  try{
-    const img=pixels(c);
-    return ScanGate.signature(img,detection||ScanGate.locate(img,single))
-  }finally{free(c)}
-}
 // This comparison only lives in memory. It also covers pressing the
 // shutter before the worker has sent its first stable result.
 function lockPage(l,signature,time,preview=false){
@@ -56,14 +49,15 @@ async function lastScan(){
 }
 async function browserStart(l){
   if(!navigator.mediaDevices?.getUserMedia)throw new Error('Keine Live-Kamera');
+  const preferred={facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2880},frameRate:{ideal:30}};
+  const supported=navigator.mediaDevices.getSupportedConstraints?.();
+  if(supported?.resizeMode)preferred.resizeMode={ideal:'none'};
+  if(supported?.focusMode)preferred.focusMode={ideal:'continuous'};
+  const basic={facingMode:'environment'};
   let s;
-  try{
-    const video={facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2880},frameRate:{ideal:30}};
-    if(navigator.mediaDevices.getSupportedConstraints?.().focusMode)video.focusMode={ideal:'continuous'};
-    s=await navigator.mediaDevices.getUserMedia({video,audio:false})
-  }catch(e){
-    if(!['OverconstrainedError','TypeError'].includes(e.name))throw e;
-    s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false})
+  for(const video of [preferred,{...basic,width:{ideal:1920},height:{ideal:1440}},basic]){
+    try{s=await navigator.mediaDevices.getUserMedia({video,audio:false});break}
+    catch(e){if(video===basic||!['OverconstrainedError','TypeError'].includes(e.name))throw e}
   }
   if(live!==l){stopStream(s);return}
   l.stream=s;l.video.muted=true;l.video.srcObject=s;
@@ -112,8 +106,8 @@ async function openCamera(){
           installScanGate.toString()+')();('+startMeter.toString()+')();';
         l.workerURL=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
         l.worker=new Worker(l.workerURL);
-        l.worker.onmessage=({data})=>readMeter(l,data);
-        l.worker.onerror=e=>{e.preventDefault();l.worker?.terminate();l.worker=null;if(live===l)schedule(l)}
+        l.worker.onmessage=({data})=>{l.analyzing=false;readMeter(l,data)};
+        l.worker.onerror=e=>{e.preventDefault();l.worker?.terminate();l.worker=null;l.analyzing=false;if(live===l)schedule(l)}
       }catch{l.worker=null}
     }
     if(l.lastScan?.single===singlePage)lockPage(l,l.lastScan.signature,performance.now()-1200);
@@ -124,21 +118,31 @@ async function openCamera(){
     cameraChoices(e.name==='NotAllowedError'?'Kein Zugriff auf die Live-Kamera. Erlaube den Kamerazugriff in den Website-Einstellungen oder nimm ein einzelnes Foto auf.':'')
   }
 }
-function schedule(l,delay=70){
+function schedule(l,delay=0){
   if(live!==l)return;clearTimeout(l.timer);
   l.timer=setTimeout(()=>{
-    if(live!==l)return;
+    if(live!==l||l.analyzing)return;
     if(modal.open||!canShoot(l)||performance.now()<l.resumeAt){schedule(l,160);return}
     try{
-      if(l.native&&l.lastSample===l.lastPreview){schedule(l,45);return}
       const size=liveSize(l);
-      const c=scaled(l.native?l.preview:l.video,960),frame=pixels(c),time=performance.now();free(c);
-      if(l.native)l.lastSample=l.lastPreview;
+      const stamp=l.native?l.lastPreview:(l.video.getVideoPlaybackQuality?.().totalVideoFrames||l.video.currentTime);
+      if(l.lastSample===stamp){schedule(l,30);return}
+      l.lastSample=stamp;
+      const scale=Math.min(1,960/Math.max(...size));
+      const w=Math.round(size[0]*scale),h=Math.round(size[1]*scale);
+      const c=l.meterCanvas??=canvas(w,h);
+      if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+      c.getContext('2d',{willReadFrequently:true}).drawImage(l.native?l.preview:l.video,0,0,w,h);
+      const frame=pixels(c),time=performance.now();
+      l.sampledAt=time;
       if(l.lamp){
         l.lamp.observe(frame,time);showLight(l);
         if(l.lamp.settling){$('#hint').textContent='Licht anpassen …';schedule(l,110);return}
       }
-      if(l.worker)l.worker.postMessage({frame,time,size,single:singlePage,epoch:l.epoch},[frame.data.buffer]);
+      if(l.worker){
+        l.worker.postMessage({frame,time,size,single:singlePage,epoch:l.epoch},[frame.data.buffer]);
+        l.analyzing=true
+      }
       else{
         const d=ScanGate.locate(frame,singlePage);
         readMeter(l,{d,epoch:l.epoch,gate:l.gate.step(frame,d,time),size})
@@ -161,8 +165,10 @@ function readMeter(l,{d,gate,size,epoch}){
   $('#hint').textContent=(auto&&darkFlash)?'Zu dunkel für Automatik · selbst auslösen':
     (auto&&!singlePage&&size[0]<size[1]&&!gate.ready&&gate.progress===0&&d.confidence<.60)?'iPhone quer halten':singlePage?hint.replace('Buch vor','Seite vor'):hint;
   $('#snap').style.setProperty('--progress',auto?gate.progress*100+'%':'0%');
-  if(auto&&gate.ready&&performance.now()>=l.shutterUntil){takeLive(true).catch(failure);return}
-  schedule(l)
+  const now=performance.now();
+  if(auto&&gate.ready&&now>=l.shutterUntil&&now-l.sampledAt<600){takeLive(true).catch(failure);return}
+  // Count analysis time toward the interval. Keep at most one frame in flight.
+  schedule(l,Math.max(0,70-(now-l.sampledAt)))
 }
 async function takeLive(automatic=false){
   const l=live;
@@ -171,21 +177,33 @@ async function takeLive(automatic=false){
   l.epoch++;clearTimeout(l.timer);
   l.saving=true;$('#layoutToggle').disabled=true;showLight(l);$('#snap').disabled=true;$('#hint').textContent='Aufnahme …';
   const viewer=$('.viewer');viewer.classList.add('shot');
-  let src,locked=false;
+  let src,retry=false,locked=false;
   try{
     if(l.native)src=await nativePhoto(l);
-    else{
+    else if(l.lamp.capture?.takePhoto){
       const kind=lightKind(l),blob=await l.lamp.photo();
       if(kind==='flash'&&(!blob||lightKind(l)!=='flash'))toast('Fotoblitz nicht verfügbar. Prüfe die Belichtung.');
+      // The still API may have timed out after the page moved. Let the
+      // automatic shutter check a fresh video frame before the fallback.
+      if(!blob&&automatic)return;
       src=blob?await decode(blob):scaled(l.video,3900)
-    }
+    }else src=scaled(l.video,3900);
     await nextFrame();
-    const found=detect(src,singlePage),signature=signatureOf(src,singlePage,found);
+    const found=detect(src,singlePage);
+    const frame=scaledPixels(src,960);
+    // Autofocus and exposure can change between the preview and the still.
+    const result=automatic?ScanGate.assess(frame,found):{signature:ScanGate.signature(frame,found)};
+    if(result.hint){
+      retry=true;
+      $('#hint').textContent=singlePage?result.hint.replace('Buch vor','Seite vor'):result.hint;
+      return
+    }
+    const {signature}=result;
     // Compare the actual photo before changing the book or consuming a
     // pending chapter. This also covers a restarted camera or worker.
     const duplicate=(automatic||pageMode==='auto')&&l.lastScan?.single===singlePage&&
       ScanGate.matches(l.lastScan.signature,signature);
-    if(!duplicate)await addSpread(src,found);
+    if(!duplicate)await addSpread(src,found,frame);
     lockPage(l,duplicate?l.lastScan.signature:signature,performance.now(),automatic);locked=true;
     if(duplicate&&!automatic)toast('Schon aufgenommen. Für ein weiteres Foto wechsle auf „Manuell“.');
     $('#counter').textContent=amount(count());
@@ -204,12 +222,13 @@ async function takeLive(automatic=false){
     free(src);l.saving=false;$('#layoutToggle').disabled=false;showLight(l);viewer.classList.remove('shot');
     if(l.leave)finishCamera();
     else{
-      const pause=locked?(pageMode==='auto'?900:450):0;
+      const pause=locked?(automatic?180:450):0;
       l.shutterUntil=performance.now()+pause;
       $('#snap').style.setProperty('--progress','0%');
       l.shutterTimer=setTimeout(()=>{if(live===l&&!l.saving)$('#snap').disabled=false},pause);
-      l.resumeAt=performance.now()+Math.min(650,pause);
-      schedule(l,Math.min(650,pause))
+      const resumeDelay=retry?650:pause;
+      l.resumeAt=performance.now()+resumeDelay;
+      schedule(l,resumeDelay)
     }
   }
 }

@@ -5,6 +5,17 @@
     return Promise.race([p,new Promise((_,fail)=>{timer=setTimeout(fail,ms)})])
       .finally(()=>clearTimeout(timer));
   }
+  function documentPhotoSize({imageWidth:w,imageHeight:h}){
+    if(!(w?.max>0&&h?.max>0))return null;
+    // Keep a full 4032px phone still. Beyond 4K, decoding extra sensor
+    // pixels costs memory without adding detail to Folio's 3900px source.
+    const scale=Math.min(1,4096/Math.max(w.max,h.max));
+    const dimension=range=>{
+      const min=range.min||1,step=range.step||1;
+      return Math.max(min,Math.min(range.max,min+step*Math.round((range.max*scale-min)/step)));
+    };
+    return {imageWidth:dimension(w),imageHeight:dimension(h)};
+  }
   globalThis.WebFlash=class WebFlash {
     constructor(track){
       this.track=track;
@@ -21,6 +32,7 @@
         this.capture=new ImageCapture(this.track);
         const caps=await limited(this.capture.getPhotoCapabilities(),650);
         if(Array.isArray(caps.fillLightMode))this.fills=caps.fillLightMode;
+        this.photoSize=documentPhotoSize(caps);
       }catch{}
       if(this.closed)return this;
       if(this.capture?.takePhoto&&['auto','flash','off'].every(m=>this.fills.includes(m)))this.kind='flash';
@@ -88,9 +100,22 @@
       const fillLightMode=this.kind==='flash'?(this.mode==='on'?'flash':this.mode):'off';
       try{
         const params=this.fills.includes(fillLightMode)?{fillLightMode}:{};
-        const blob=await limited(this.capture.takePhoto(params),2600);
-        return !this.closed&&blob?.size?blob:null;
+        let blob;
+        try{
+          blob=await limited(this.capture.takePhoto({...params,...this.photoSize}),2600);
+        }catch(e){
+          // Some devices advertise separate width/height ranges but reject
+          // this pair. Let the camera select its own size on these devices.
+          if(this.closed||!this.photoSize||!['OverconstrainedError','NotSupportedError','TypeError'].includes(e?.name))throw e;
+          this.photoSize=null;
+          blob=await limited(this.capture.takePhoto(params),2600);
+        }
+        if(!blob?.size)throw new Error('Leeres Kamerafoto');
+        return this.closed?null:blob;
       }catch{
+        // A stalled or unusable still API must not hold up every next page.
+        // Starting a new camera session probes the hardware again.
+        this.capture=null;
         if(this.kind==='flash')this.kind=this.torch?'torch':'none';
         return null;
       }
